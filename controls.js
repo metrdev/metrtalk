@@ -51,7 +51,7 @@ window.addEventListener('pointerdown',()=>{navigating=false},true)
 window.addEventListener('keydown',e=>{
   if(e.key==='Tab')navigating=true
   if(e.code!=='Space'||!mic||!push.checked||e.altKey||e.ctrlKey||e.metaKey||
-    document.querySelector('dialog[open]')||e.target.closest('input,textarea,select,[contenteditable]'))return
+    document.querySelector('dialog[open]')||e.target.closest('input,textarea,select,summary,[contenteditable]'))return
   if(e.target.closest('button')&&e.target!==hold&&navigating)return
   e.preventDefault()
   if(!e.repeat)press(true)

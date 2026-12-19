@@ -1,4 +1,5 @@
 import {arm,chime} from './controls.js'
+import {setupDice,validRoll,rollText,renderRoll} from './dice.js'
 import {setupBots} from './bots.js'
 import {setupFiles} from './files.js'
 import {cameraOptions,setupDevices,audioOptions,playRemote} from './devices.js'
@@ -147,30 +148,47 @@ async function loadHistory(){
   for(const item of saved)records.set(item.id,item)
   renderChat()
 }
-function renderChat(){
+const rendered=new Set()
+function renderChat(live){
   const log=$('messages')
-  log.replaceChildren()
+  log.querySelector(':scope > p')?.remove()
   if(!records.size)log.append(make('p','','Сообщения сохраняются в этом браузере и синхронизируются при встрече. Участники со ссылкой увидят историю.'))
-  for(const m of [...records.values()].sort((a,b)=>a.at-b.at||a.id.localeCompare(b.id))){
+  const sorted=[...records.values()].sort((a,b)=>a.at-b.at||a.id.localeCompare(b.id))
+  // Insert only new messages. Rebuilding the log would restart active rolls.
+  let next=log.firstElementChild
+  for(const m of sorted){
+    if(rendered.has(m.id)){
+      next=next.nextElementSibling
+      continue
+    }
     const line=make('div','')
-    line.append(make('b','',m.name+' · '+new Date(m.at).toLocaleString('ru',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})),document.createTextNode(m.text))
-    log.append(line)
+    line.append(make('b','',m.name+' · '+new Date(m.at).toLocaleString('ru',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})))
+    if(validRoll(m.roll))renderRoll(line,m.roll,live?.has(m.id))
+    else line.append(document.createTextNode(m.text))
+    rendered.add(m.id)
+    log.insertBefore(line,next)
   }
   log.scrollTop=log.scrollHeight
 }
 function receive(batch){
   if(!Array.isArray(batch)||batch.length>32)return
   let changed=false
+  const live=new Set()
   for(const m of batch){
     if(!m||typeof m.id!=='string'||!valid(m.id)||records.has(m.id)||typeof m.text!=='string'||m.text.length>1500||
        typeof m.name!=='string'||m.name.length>28||!Number.isSafeInteger(m.at)||Math.abs(m.at)>8e15)continue
     const item={id:m.id,name:m.name,text:m.text,at:m.at}
+    if(validRoll(m.roll)){
+      item.roll={value:m.roll.value,options:m.roll.options}
+      item.text=rollText(item.roll)
+      if(m.live===true)live.add(item.id)
+    }
     records.set(item.id,item)
     changed=true
     request(db.transaction('messages','readwrite').objectStore('messages').put(item)).catch(()=>notice('История не сохранена. Проверьте место в браузере.'))
   }
   if(changed){
-    renderChat()
+    renderChat(live)
     unread()
   }
 }
@@ -542,17 +560,25 @@ $('invite').onclick=async()=>{
   try{await navigator.clipboard.writeText(invite);notice('Ссылка скопирована. Она открывает доступ и к истории чата.')}
   catch{prompt('Скопируйте приватную ссылку комнаты и чата',invite)}
 }
+function post(text,roll){
+  const item={name:me.name,text,at:Date.now(),id:random()}
+  if(roll)Object.assign(item,{roll,live:true})
+  const batch=[item]
+  receive(batch)
+  if(people.size>1)send(chat,batch)
+}
+const dice=setupDice(post)
 $('send').onsubmit=e=>{
   e.preventDefault()
   const text=$('msg').value.trim()
   if(!text)return
-  const batch=[{name:me.name,text,at:Date.now(),id:random()}]
-  receive(batch)
-  if(people.size>1)send(chat,batch)
+  if(/^🎲\uFE0F?$/.test(text))dice.roll()
+  else post(text)
   $('msg').value=''
 }
 const side=document.querySelector('aside')
 $('chatBtn').onclick=()=>{
+  dice.hide()
   side.hidden=!side.hidden
   $('chatBtn').classList.remove('unread')
   $('chatBtn').setAttribute('aria-label','Чат')

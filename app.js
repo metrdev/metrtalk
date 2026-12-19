@@ -15,10 +15,27 @@ const make = (tag,cls,text)=>{
   return el
 }
 let timer
+function clearEntryError(){
+  if(!$('enter').contains($('notice')))return
+  $('notice').hidden=true
+  document.body.append($('notice'))
+  $('enter').querySelector('[aria-invalid]')?.removeAttribute('aria-invalid')
+}
+function entryError(id,text){
+  clearEntryError()
+  const field=$(id)
+  field.after($('notice'))
+  field.setAttribute('aria-invalid','true')
+  field.focus()
+  notice(text)
+  $('notice').scrollIntoView({block:'nearest'})
+}
+$('enter').addEventListener('input',clearEntryError)
 function notice(text){
   $('notice').textContent=text
   show($('notice'),true)
   clearTimeout(timer)
+  if($('enter').contains($('notice')))return
   timer=setTimeout(()=>show($('notice'),false),6500)
 }
 const random=()=>Array.from(crypto.getRandomValues(new Uint8Array(24)),b=>b.toString(16).padStart(2,'0')).join('')
@@ -42,8 +59,9 @@ const decode=raw=>{
 function encode(r){
   return r.legacy?r.key:(r.prefix||'v3')+'.'+r.key+'.'+encodeURIComponent(r.label)
 }
-let selected,active,scope
+let selected,active,scope,currentRoomButton
 function choose(mode,r){
+  clearEntryError()
   selected=r
   const creating=mode==='create',pasting=mode==='paste'
   $('new').setAttribute('aria-pressed',String(creating))
@@ -52,7 +70,10 @@ function choose(mode,r){
   show($('linkFields'),pasting)
   $('label').required=creating
   $('link').required=pasting
-  $('link').value=''
+  for(const button of $('recent').querySelectorAll('button:first-child')){
+    if(mode==='saved'&&button===currentRoomButton)button.setAttribute('aria-current','true')
+    else button.removeAttribute('aria-current')
+  }
   $('title').textContent=r?r.label:creating?'Новая комната':'Вход по ссылке'
   $('intro').textContent=r?'Обладатели ссылки видят историю чата.':
     creating?'Доступ по приглашению. История чата хранится в браузере.':'Вставьте полную ссылку от участника комнаты.'
@@ -65,8 +86,10 @@ function list(){
     if(!r)continue
     const row=make('div','savedRow')
     const open=make('button','',r.label)
-    open.onclick=()=>{choose('saved',r);$('nick').focus()}
-    const forget=make('button','','×')
+    open.onclick=()=>{currentRoomButton=open;choose('saved',r);$('nick').focus()}
+    if(selected?.key===r.key){currentRoomButton=open;open.setAttribute('aria-current','true')}
+    const forget=make('button','')
+    forget.append($('devicesClose').firstElementChild.cloneNode(true))
     forget.title='Убрать из списка на этом устройстве'
     forget.setAttribute('aria-label',forget.title)
     forget.onclick=()=>{
@@ -91,7 +114,7 @@ list()
 if(token){
   const r=decode(token)
   if(r)choose('invite',r)
-  else{choose('paste');notice('Ссылка повреждена. Попросите новое приглашение.')}
+  else{choose('paste');entryError('link','Ссылка повреждена. Попросите новое приглашение.')}
 }else choose('create')
 function selection(){
   if(selected)return selected
@@ -178,6 +201,7 @@ function paint(p){
   updateVolume(p)
   syncMeter(p)
   p.caption.textContent=p.name+(p.id==='me'?' · вы':'')+(p.mic?'':' · без микр.')+(p.screen?' · экран':'')
+  p.caption.title=p.caption.textContent
   showVideo(p)
 }
 function summary(){
@@ -474,7 +498,10 @@ $('enter').onsubmit=async e=>{
   e.preventDefault()
   const name=$('nick').value.trim()
   active=selection()
-  if(!name||!active)return notice('Проверьте имя и приглашение.')
+  if(!name)return entryError('nick','Введите псевдоним.')
+  if(!active)return $('label').required?entryError('label','Проверьте название комнаты.'):
+    entryError('link','Ссылка не подходит. Вставьте полное приглашение в LobbyChime.')
+  clearEntryError()
   const startMic=$('entryMic').checked
   $('join').disabled=true
   try{

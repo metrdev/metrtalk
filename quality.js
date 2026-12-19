@@ -106,6 +106,7 @@ export function removeMeter(p){
 function renderLevel(p){
   const level=$('voiceLevel')
   level.value=finite(p.db)?Math.max(0,p.db+60):0
+  level.style.setProperty('--fill',level.value/level.max*100+'%')
   $('volume').textContent=!p.mic?'Выключен':!finite(p.db)?'Нет сигнала':p.db<=-90?'Тишина':Math.round(p.db)+' дБFS'
 }
 function render(p){

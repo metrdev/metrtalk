@@ -18,7 +18,7 @@
 </div>
 <div id="linkFields" hidden><label for="link">Ссылка на комнату</label><input id="link" autocomplete="off" type="password" maxlength="900" placeholder="Вставьте приглашение"></div>
 <label for="nick">Псевдоним</label><input id="nick" required maxlength="28" autocomplete="off" placeholder="Как вас показывать">
-<button id="entrySound" type="button" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 16v-4a9 9 0 0 1 18 0v4M3 14h5v7H6a3 3 0 0 1-3-3zm18 0h-5v7h2a3 3 0 0 0 3-3z"/></svg>Звук и видео<span aria-hidden="true">›</span></button>
+<button id="entrySound" type="button" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 16v-4a9 9 0 0 1 18 0v4M3 14h5v7H6a3 3 0 0 1-3-3zm18 0h-5v7h2a3 3 0 0 0 3-3z"/></svg>Звук и видео<svg class="nextIcon" aria-hidden="true" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button>
 <label class="entryMic" for="entryMic">
 <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0ZM5 11v1a7 7 0 0 0 14 0v-1M12 19v3"/><path class="slash" d="M2 2l20 20"/></svg>
 <span>Микрофон при входе</span>
@@ -55,44 +55,55 @@
   <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 11Q12 3 22 11Q23 12 22 14L20 17Q19 18 18 17L15 15V12Q12 11 9 12V15L6 17Q5 18 4 17L2 14Q1 12 2 11Z"/></svg>
 </button>
 </div></section>
-<aside id="chatPanel" hidden><div class="row"><b>Чат комнаты</b><button id="close" aria-label="Закрыть чат">×</button></div>
+<aside id="chatPanel" hidden><div class="row"><b>Чат комнаты</b><button id="close" aria-label="Закрыть чат"><svg class="crossIcon" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></svg></button></div>
 <div id="messages" role="log"></div>
 <div id="transfers" aria-live="polite" hidden></div>
 <form id="send">
-<input type="file" id="file" hidden><button type="button" id="attach" title="Отправить файл" aria-label="Отправить файл"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11 12 20a6 6 0 0 1-8-9l9-9a4 4 0 0 1 6 6l-9 9a2 2 0 0 1-3-3l8-8"/></svg></button><input id="msg" aria-label="Сообщение" maxlength="1500" placeholder="Сообщение" required><button class="primary" aria-label="Отправить">↑</button></form></aside></main>
+<input type="file" id="file" hidden><button type="button" id="attach" title="Отправить файл" aria-label="Отправить файл"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11 12 20a6 6 0 0 1-8-9l9-9a4 4 0 0 1 6 6l-9 9a2 2 0 0 1-3-3l8-8"/></svg></button><input id="msg" aria-label="Сообщение" maxlength="1500" placeholder="Сообщение" required><button class="primary" aria-label="Отправить"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7"/></svg></button></form></aside></main>
 <dialog id="offer" aria-labelledby="fileTitle"><form method="dialog" class="sheet">
 <h2 id="fileTitle">Отправить файл</h2>
 <p id="filename" dir="auto"></p>
-<label for="recipient">Кому</label><select id="recipient" required></select>
+<label for="recipient">Кому</label><span class="selectField"><select id="recipient" required></select><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></span>
 <p>Только выбранному участнику, после его согласия. Файл не попадёт в историю.</p>
 <div class="row mixActions"><button value="cancel" formnovalidate>Отмена</button><button class="primary" value="send">Отправить</button></div>
 </form></dialog>
 <dialog id="devices" aria-labelledby="devicesTitle">
 <div class="sheet">
-<div class="row"><h2 id="devicesTitle">Звук и видео</h2><button id="devicesClose" aria-label="Закрыть настройки">×</button></div>
+<div class="row"><h2 id="devicesTitle">Звук и видео</h2><button id="devicesClose" aria-label="Закрыть настройки"><svg class="crossIcon" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></svg></button></div>
 <div class="tabs" aria-label="Раздел настроек" role="group"><button id="soundTab" aria-controls="soundPane" aria-pressed="true">Звук</button><button id="videoTab" aria-controls="videoPane" aria-pressed="false">Видео</button></div>
 <div id="deviceBody"><section id="soundPane">
 <div id="access" hidden><p>Для списка устройств нужен доступ к микрофону. Он включится на мгновение.</p><button id="allowDevices">Показать устройства</button></div>
-<label for="audioinput">Микрофон</label>
-<select id="audioinput"></select>
-<div class="row soundTest"><button id="tryMic">Проверить микрофон</button><meter id="micLevel" aria-label="Уровень микрофона" min="0" max="1" value="0"></meter></div>
-<label for="audiooutput">Наушники или динамики</label>
-<select id="audiooutput"></select>
-<div class="row soundTest"><button id="tryOutput">Проверить звук</button><button id="pickOutput" hidden>Другой выход</button></div>
+<div class="deviceHeading">
+<label for="audioinput"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0ZM5 11v1a7 7 0 0 0 14 0v-1M12 19v3"/></svg>Микрофон</label>
+<meter id="micLevel" aria-label="Уровень микрофона" min="0" max="1" value="0" hidden></meter>
+<button id="tryMic" class="listen" aria-label="Проверить микрофон">Проверить</button>
+</div>
+<span class="selectField"><select id="audioinput"></select><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></span>
+<div class="deviceHeading">
+<label for="audiooutput"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3ZM15.5 9a4 4 0 0 1 0 6M18 5.5a9 9 0 0 1 0 13"/></svg>Вывод звука</label>
+<button id="tryOutput" class="listen" aria-label="Проверить звук">Проверить</button>
+</div>
+<span class="selectField"><select id="audiooutput"></select><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></span>
+<button id="pickOutput" hidden>Другой выход</button>
+<div class="preferences">
 <label class="pref"><input type="checkbox" id="push" role="switch">Говорить, удерживая пробел</label>
 <label class="pref"><input type="checkbox" id="sounds" role="switch">Звуки входа, выхода и микрофона</label>
-</section>
+</div></section>
 <section id="videoPane" hidden>
-<label for="videoinput">Камера</label><select id="videoinput"></select>
+<div class="deviceHeading">
+<label for="videoinput"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 5h9a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3ZM16 10l6-4v12l-6-4"/></svg>Камера</label>
+
+</div>
+<span class="selectField"><select id="videoinput"></select><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></span>
 <div class="row soundTest"><button id="allowCamera">Показать камеры</button></div>
 <p id="camHint">Для списка камер потребуется краткий доступ к видео.</p>
 <h3>Демонстрация экрана</h3>
 <div class="row videoFields">
-<label>Разрешение<select id="resolution"><option value="720">720p</option><option value="1080">1080p</option></select></label>
-<label>Кадры/с<select id="fps"><option>30</option><option>60</option></select></label>
+<label>Разрешение<span class="selectField"><select id="resolution"><option value="720">720p</option><option value="1080">1080p</option></select><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></span></label>
+<label>Кадры/с<span class="selectField"><select id="fps"><option>30</option><option>60</option></select><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></span></label>
 </div>
 <label for="bitrate">Битрейт на зрителя</label>
-<select id="bitrate"><option value="0">Авто</option><option value="2">До 2 Мбит/с</option><option value="4">До 4 Мбит/с</option><option value="8">До 8 Мбит/с</option><option value="12">До 12 Мбит/с</option></select>
+<span class="selectField"><select id="bitrate"><option value="0">Авто</option><option value="2">До 2 Мбит/с</option><option value="4">До 4 Мбит/с</option><option value="8">До 8 Мбит/с</option><option value="12">До 12 Мбит/с</option></select><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></span>
 <p>Фактическое качество зависит от игры, браузера и скорости сети.</p>
 </section>
 <p id="deviceMessage" role="status"></p></div>
@@ -100,17 +111,17 @@
 </div></dialog>
 <dialog id="mix" aria-labelledby="mixName">
 <div class="sheet">
-<div class="row"><h2 id="mixName"></h2><button id="mixClose" aria-label="Закрыть настройки звука">×</button></div>
-<div class="row"><label for="gain">Голос</label><output id="gainValue" for="gain"></output></div>
+<div class="row"><h2 id="mixName"></h2><button id="mixClose" aria-label="Закрыть настройки звука"><svg class="crossIcon" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></svg></button></div>
+<div class="row gainHeading"><label for="gain">Голос</label><output id="gainValue" for="gain"></output></div>
 <input type="range" id="gain" min="0" max="200" step="1" value="100" autofocus>
-<section id="screenMix" hidden><div class="row"><label for="gameGain">Звук экрана</label><output id="gameValue" for="gameGain"></output></div>
+<section id="screenMix" hidden><div class="row gainHeading"><label for="gameGain">Звук экрана</label><output id="gameValue" for="gameGain"></output></div>
 <input type="range" id="gameGain" min="0" max="200" step="1" value="100"></section>
 <p id="gainHint"></p>
 <div class="row mixActions"><button id="mutePeer"></button><button id="gainReset" title="Сбросить громкость">Сбросить</button></div>
 </div></dialog>
 <dialog id="quality" aria-labelledby="qualityName">
 <div class="sheet">
-<div class="row"><h2 id="qualityName"></h2><button id="qualityClose" aria-label="Закрыть статистику" autofocus>×</button></div>
+<div class="row"><h2 id="qualityName"></h2><button id="qualityClose" aria-label="Закрыть статистику" autofocus><svg class="crossIcon" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></svg></button></div>
 <div class="row"><span id="levelTitle"></span><b id="volume"></b></div>
 <meter id="voiceLevel" aria-labelledby="levelTitle" min="0" max="60" value="0"></meter>
 <p id="playState"></p>

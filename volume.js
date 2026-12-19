@@ -31,6 +31,11 @@ export function addVolume(p,scope,userId){
     panel.showModal()
   }
 }
+function setLevel(control,value){
+  value.textContent=control.value+' %'
+  control.setAttribute('aria-valuetext',value.textContent)
+  control.style.setProperty('--level',100*control.valueAsNumber/Number(control.max)+'%')
+}
 function render(p){
   const off=silent(p)
   const {level}=p.mix
@@ -44,17 +49,15 @@ function render(p){
   document.getElementById('mixName').textContent=p.name
   slider.max=available()?200:100
   slider.value=level
-  slider.setAttribute('aria-valuetext',level+' %')
-  output.textContent=level+' %'
+  setLevel(slider,output)
   document.getElementById('screenMix').hidden=!hasGame(p)
   game.max=slider.max
   game.value=p.mix.game
-  gameValue.textContent=p.mix.game+' %'
-  game.setAttribute('aria-valuetext',gameValue.textContent)
+  setLevel(game,gameValue)
   mute.textContent=off?'Включить звук':'Выключить звук'
   mute.classList.toggle('silent',off)
-  document.getElementById('gainHint').textContent=off?'У вас звук отключён. Остальные слышат участника как обычно.':
-    level>100||hasGame(p)&&p.mix.game>100?'При усилении возможны искажения звука.':'Громкость меняется только у вас.'
+  document.getElementById('gainHint').textContent=off?'Звук выключен только у вас.':
+    level>100||hasGame(p)&&p.mix.game>100?'Усиление может искажать звук.':'Громкость меняется только у вас.'
 }
 function disconnect(stream){
   const boost=stream.boost

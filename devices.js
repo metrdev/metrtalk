@@ -41,11 +41,20 @@ export async function playRemote(audio){
     else audio.dispatchEvent(new Event('playblocked'))
   }
 }
+function testState(id,active){
+  const button=$(id)
+  const mic=id==='tryMic'
+  button.classList.toggle('testing',active)
+  button.textContent=active?'Стоп':'Проверить'
+  button.setAttribute('aria-label',active?'Остановить проверку':mic?'Проверить микрофон':'Проверить звук')
+  if(mic)$('micLevel').hidden=!active
+}
 function stopPreview(){
   preview?.()
   preview=null
-  $('tryMic').textContent='Проверить микрофон'
+  testState('tryMic',false)
   $('micLevel').value=0
+  $('micLevel').style.removeProperty('--fill')
 }
 function stopTone(){tone?.();tone=null}
 function enable(){
@@ -71,6 +80,7 @@ async function run(action){
     input.value=selected.audioinput
     output.value=selected.audiooutput
     camera.value=selected.videoinput
+    for(const el of [input,output,camera])el.title=el.selectedOptions[0]?.textContent||''
   }finally{busy=false;enable()}
 }
 async function refreshList(token=version){
@@ -81,7 +91,8 @@ async function refreshList(token=version){
   $('pickOutput').hidden=!canRoute||!devices.selectAudioOutput
   const reveal=list.some(d=>d.kind==='videoinput'&&d.label)||!!currentCamera()
   $('allowCamera').parentElement.hidden=!!reveal
-  $('camHint').textContent=reveal?(currentCamera()?'Смена камеры видна участникам звонка.':'При входе камера выключена.'):'Для списка камер потребуется краткий доступ к видео.'
+  $('camHint').hidden=!!reveal&&!currentCamera()
+  $('camHint').textContent=currentCamera()?'Смена камеры видна участникам звонка.':'Для списка камер потребуется краткий доступ к видео.'
   const video=!$('videoPane').hidden
   let missing=false
   for(const el of [input,output,camera]){
@@ -99,10 +110,11 @@ async function refreshList(token=version){
       if((el===camera)===video)missing=true
     }
     el.value=id
+    el.title=el.selectedOptions[0]?.textContent||''
   }
   if(missing)message('Проверьте разрешения или выберите другое устройство.',true)
   else if(preview)message(currentMic()?.getAudioTracks()[0]?.enabled?'Идёт разговор. Измеряется ваш активный микрофон.':'Проверка только у вас. Звук не передаётся в комнату.')
-  else message(video||canRoute?defaultHint:fallback)
+  else message(video?'':canRoute?defaultHint:fallback)
 }
 function tab(video){
   stopPreview()
@@ -112,6 +124,7 @@ function tab(video){
   $('soundPane').hidden=video
   $('videoTab').setAttribute('aria-pressed',String(video))
   $('soundTab').setAttribute('aria-pressed',String(!video))
+  message('')
   if(panel.open)refreshList().catch(()=>message('Не удалось получить список устройств.',true))
 }
 function open(){
@@ -145,12 +158,12 @@ async function testMic(token){
   const stream=live?live.clone():await devices.getUserMedia({audio:audioOptions({})})
   stream.getAudioTracks()[0].enabled=true
   const release=()=>stream.getTracks().forEach(t=>t.stop())
-  if(token!==version||!panel.open){release();return}
+  if(token!==version||!panel.open||!$('videoPane').hidden){release();return}
   let ctx,frame,timeout
   try{
     ctx=new AudioContext()
     await ctx.resume()
-    if(token!==version||!panel.open){release();await ctx.close();return}
+    if(token!==version||!panel.open||!$('videoPane').hidden){release();await ctx.close();return}
     const analyser=ctx.createAnalyser()
     ctx.createMediaStreamSource(stream).connect(analyser)
     const samples=new Float32Array(analyser.fftSize)
@@ -159,24 +172,26 @@ async function testMic(token){
       let sum=0
       for(const value of samples)sum+=value*value
       $('micLevel').value=Math.max(0,1+Math.log10(sum/samples.length)/6)
+      $('micLevel').style.setProperty('--fill',$('micLevel').value*100+'%')
       frame=requestAnimationFrame(tick)
     }
     tick()
     timeout=setTimeout(()=>{stopPreview();message('Проверка завершена.')},10000)
     preview=()=>{clearTimeout(timeout);cancelAnimationFrame(frame);release();ctx.close().catch(()=>{})}
-    $('tryMic').textContent='Остановить проверку'
+    testState('tryMic',true)
   }catch(e){release();ctx?.close();throw e}
 }
 export async function playTone(first=523,second=659,duration=.65,volume=.055,token){
   const audio=new Audio()
   await route(audio,selected.audiooutput)
-  if(token!==undefined&&(token!==version||!panel.open))return
+  if(token!==undefined&&(token!==version||!panel.open||!$('videoPane').hidden))return
   stopTone()
   const ctx=new AudioContext()
   const out=ctx.createMediaStreamDestination(),osc=ctx.createOscillator(),gain=ctx.createGain()
   osc.connect(gain).connect(out)
   audio.srcObject=out.stream
   const done=()=>{
+    if(token!==undefined)testState('tryOutput',false)
     audio.pause()
     audio.srcObject=null
     out.stream.getTracks().forEach(t=>t.stop())
@@ -194,6 +209,7 @@ export async function playTone(first=523,second=659,duration=.65,volume=.055,tok
     gain.gain.setValueAtTime(0,t)
     gain.gain.linearRampToValueAtTime(volume,t+.025)
     gain.gain.linearRampToValueAtTime(0,t+duration)
+    if(token!==undefined)testState('tryOutput',true)
     osc.start(t)
     osc.stop(t+duration+.01)
     setTimeout(()=>{if(tone===done)stopTone()},1000)
@@ -235,7 +251,7 @@ export function setupDevices(options){
   output.onchange=()=>run(()=>setOutput(output.value))
   $('pickOutput').onclick=()=>run(async()=>setOutput((await devices.selectAudioOutput()).deviceId))
   $('tryMic').onclick=()=>preview?(stopPreview(),message('Проверка завершена.')):run(testMic)
-  $('tryOutput').onclick=()=>run(token=>playTone(523,659,.65,.055,token))
+  $('tryOutput').onclick=()=>$('tryOutput').classList.contains('testing')?stopTone():run(token=>playTone(523,659,.65,.055,token))
   devices?.addEventListener('devicechange',async()=>{
     if(panel.open&&!busy)await refreshList().catch(()=>{})
     if(selected.audiooutput){

@@ -1,3 +1,4 @@
+import {addVolume,updateVolume,removeVolume,disposeAudio} from './volume.js'
 import {addBadge,initMeters,syncMeter,removeMeter,watchQuality} from './quality.js'
 let stopQuality
 import {joinRoom,getRelaySockets} from 'trystero'
@@ -152,7 +153,7 @@ function receive(batch){
 function send(action,data,target){
   return action.send(data,{target}).catch(()=>notice('Связь прервалась. История обновится при следующем подключении.'))
 }
-function tile(id,name){
+function tile(id,name,userId){
   const box=make('article',''),avatar=make('div','avatar'),caption=make('span','caption')
   const video=make('video','')
   video.autoplay=true;video.playsInline=true;video.muted=true;video.hidden=true
@@ -160,12 +161,14 @@ function tile(id,name){
   box.append(avatar,video,caption)
   $('tiles').append(box)
   const peer={id,box,avatar,caption,video,name,media:new Map()}
+  if(id!=='me')addVolume(peer,scope,userId||id)
   addBadge(peer)
   people.set(id,peer)
   paint(peer)
   return peer
 }
 function paint(p){
+  updateVolume(p)
   syncMeter(p)
   p.caption.textContent=p.name+(p.id==='me'?' · вы':'')+(p.mic?'':' · без микр.')+(p.screen?' · экран':'')
   const stream=p.media.get(p.screen?'screen':'cam')
@@ -190,14 +193,13 @@ function refresh(){
 }
 function attach(p,kind,stream){
   const old=p.media.get(kind)
-  if(old?.audioEl)old.audioEl.remove()
+  disposeAudio(old)
   p.media.set(kind,stream)
   if(p!==me&&stream.getAudioTracks().length){
     const audio=make('audio','')
     stream.audioEl=audio
-    audio.srcObject=stream
     p.box.append(audio)
-    audio.play().catch(()=>{notice('Нажмите на окно звонка, чтобы включить звук.')})
+    audio.addEventListener('playblocked',()=>{notice('Нажмите на окно звонка, чтобы включить звук.')})
   }
   paint(p)
 }
@@ -277,7 +279,7 @@ function bind(){
     for(const k of ['mic','cam','screen']){
       p[k]=data[k]===true
       if(!p[k]){
-        p.media.get(k)?.audioEl?.remove()
+        disposeAudio(p.media.get(k))
         p.media.delete(k)
       }
     }
@@ -290,9 +292,9 @@ function bind(){
     for(let i=0;i<missing.length;i+=24)await send(chat,missing.slice(i,i+24),peerId)
   })
   chat.onMessage((data,{peerId})=>{if(people.has(peerId))receive(data)})
-  room.onPeerJoin(async({peerId})=>{
+  room.onPeerJoin(async({peerId,userId})=>{
     if(people.has(peerId))return
-    tile(peerId,'Участник')
+    tile(peerId,'Участник',userId)
     if(people.size===7)notice('В большом звонке видео может замедлять связь. При необходимости выключите камеры.')
     summary()
     send(profile,info(),peerId)
@@ -307,6 +309,7 @@ function bind(){
     if(p&&['mic','cam','screen'].includes(metadata?.kind))attach(p,metadata.kind,stream)
   })
   room.onPeerLeave(({peerId})=>{
+    removeVolume(people.get(peerId))
     removeMeter(people.get(peerId))
     people.get(peerId)?.box.remove()
     people.delete(peerId)
@@ -369,8 +372,9 @@ $('chatBtn').onclick=()=>{
   else $('chatBtn').focus()
 }
 $('close').onclick=()=>$('chatBtn').click()
-document.onkeydown=e=>{if(e.key==='Escape'&&!$('quality').open&&!side.hidden)$('close').click()}
+document.onkeydown=e=>{if(e.key==='Escape'&&!$('mix').open&&!$('quality').open&&!side.hidden)$('close').click()}
 function leave(){
+  people.forEach(removeVolume)
   stopQuality?.()
   streams.forEach(s=>s.getTracks().forEach(t=>t.stop()))
   return room?.leave()

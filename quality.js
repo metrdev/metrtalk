@@ -7,6 +7,7 @@ const percent=x=>finite(x)?(100*x).toFixed(1).replace('.',',')+' %':'—'
 const rate=x=>finite(x)?Math.round(x/1000)+' кбит/с':'—'
 let context,selected,interval
 const meters=new Map()
+export const playbackContext=()=>context
 
 function bars(){
   const el=document.createElement('span')
@@ -113,7 +114,7 @@ function render(p){
   $('levelTitle').textContent=own?'Ваш микрофон':'Микрофон участника'
   renderLevel(p)
   const audio=p.media.get('mic')?.audioEl
-  $('playState').textContent=!p.mic?'Микрофон выключен':!p.media.has('mic')?'Ожидание звука…':audio?.paused?'Браузер приостановил звук. Нажмите на окно звонка.':own?'Уровень звука после обработки микрофона':'Уровень звука на этом устройстве до регулировки громкости'
+  $('playState').textContent=!p.mic?'Микрофон выключен':audio?.muted?'Вы отключили звук этого участника у себя':!p.media.has('mic')?'Ожидание звука…':audio?.paused?'Браузер приостановил звук. Нажмите на окно звонка.':own?'Уровень звука после обработки микрофона':'Уровень звука на этом устройстве до регулировки громкости'
   if(own)return
   $('rating').textContent=q?.problem||['Ждём данные','Плохая связь','Нестабильно','Хорошая связь','Отличная связь'][q?.level||0]
   $('rating').dataset.level=q?.level||0

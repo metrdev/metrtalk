@@ -46,6 +46,14 @@
 </div></section>
 <aside id="chatPanel" hidden><div class="row"><b>Чат комнаты</b><button id="close" aria-label="Закрыть чат">×</button></div>
 <div id="messages" role="log"></div><form id="send"><input id="msg" aria-label="Сообщение" maxlength="1500" placeholder="Сообщение" required><button class="primary" aria-label="Отправить">↑</button></form></aside></main>
+<dialog id="mix" aria-labelledby="mixName">
+<div class="sheet">
+<div class="row"><h2 id="mixName"></h2><button id="mixClose" aria-label="Закрыть настройки звука">×</button></div>
+<div class="row"><label for="gain">Громкость у вас</label><output id="gainValue" for="gain"></output></div>
+<input type="range" id="gain" min="0" max="200" step="1" value="100" autofocus>
+<p id="gainHint"></p>
+<div class="row mixActions"><button id="mutePeer"></button><button id="gainReset" title="Сбросить громкость">Сбросить</button></div>
+</div></dialog>
 <dialog id="quality" aria-labelledby="qualityName">
 <div class="sheet">
 <div class="row"><h2 id="qualityName"></h2><button id="qualityClose" aria-label="Закрыть статистику" autofocus>×</button></div>

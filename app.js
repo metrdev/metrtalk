@@ -140,7 +140,11 @@ function receive(batch){
   }
   if(changed){
     renderChat()
-    if($('messages').closest('aside').hidden)$('chatBtn').textContent='Чат •'
+    if($('chatPanel').hidden){
+      $('chatBtn').classList.add('unread')
+      $('chatBtn').title='Открыть чат · новые сообщения'
+      $('chatBtn').setAttribute('aria-label','Чат, есть новые сообщения')
+    }
   }
 }
 function send(action,data,target){
@@ -175,7 +179,10 @@ function info(){
 function refresh(){
   Object.assign(me,info())
   paint(me)
-  for(const k of ['mic','cam','screen'])$(k).setAttribute('aria-pressed',String(me[k]))
+  for(const k of ['mic','cam','screen']){
+    $(k).setAttribute('aria-pressed',String(me[k]))
+    $(k).title=(me[k]?'Выключить ':'Включить ')+({mic:'микрофон',cam:'камеру',screen:'демонстрацию экрана'})[k]
+  }
   if(people.size>1)send(profile,info())
 }
 function attach(p,kind,stream){
@@ -205,7 +212,7 @@ const supported=!!navigator.mediaDevices?.getSupportedConstraints().noiseSuppres
 function showNoise(){
   $('noise').disabled=!supported
   $('noise').setAttribute('aria-pressed',String(noise&&supported))
-  $('noise').textContent=supported?'Шумодав '+(noise?'вкл':'выкл'):'Шумодав недоступен'
+  $('noise').title=supported?(noise?'Выключить':'Включить')+' шумоподавление':'Шумоподавление недоступно'
 }
 showNoise()
 const voice=()=>({noiseSuppression:noise,echoCancellation:true,autoGainControl:true})
@@ -319,6 +326,7 @@ $('enter').onsubmit=async e=>{
     localStorage.setItem(store+'room:'+key,encode(active))
     $('link').value=''
     me=tile('me',name)
+    refresh()
     bind()
     show($('lobby'),false);show($('room'),true)
     summary()
@@ -347,7 +355,10 @@ $('send').onsubmit=e=>{
 const side=document.querySelector('aside')
 $('chatBtn').onclick=()=>{
   side.hidden=!side.hidden
-  $('chatBtn').textContent='Чат'
+  $('chatBtn').classList.remove('unread')
+  $('chatBtn').setAttribute('aria-label','Чат')
+  $('chatBtn').setAttribute('aria-expanded',String(!side.hidden))
+  $('chatBtn').title=side.hidden?'Открыть чат':'Закрыть чат'
   if(!side.hidden){$('msg').focus();$('messages').scrollTop=$('messages').scrollHeight}
   else $('chatBtn').focus()
 }

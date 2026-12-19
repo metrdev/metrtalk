@@ -33,6 +33,8 @@ async function join(i){
   else await p.waitForFunction(()=>location.hash==='')
   await p.click('#join')
   await p.waitForSelector('article')
+  assert.equal(await p.locator('#tools button[aria-label][title] svg').count(),7)
+  assert.equal((await p.locator('#tools').textContent()).trim(),'')
   if(!i){
     await p.context().grantPermissions(['clipboard-write','clipboard-read'])
     await p.click('#invite')
@@ -53,7 +55,7 @@ try{
  for(const setting of [true,false,true]){
    if(await a.evaluate(()=>window.micTrack.getSettings().noiseSuppression)!==setting)await a.click('#noise')
    await pause(450)
-   console.log('noise',setting,await a.evaluate(()=>[window.micTrack.getSettings().noiseSuppression,document.querySelector('#noise').textContent,document.querySelector('#notice').textContent]))
+   console.log('noise',setting,await a.evaluate(()=>[window.micTrack.getSettings().noiseSuppression,document.querySelector('#noise').title,document.querySelector('#notice').textContent]))
    await a.waitForFunction(x=>window.micTrack.getSettings().noiseSuppression===x,setting,{timeout:3500})
  }
  console.log('noise on/off OK')
@@ -64,7 +66,9 @@ try{
  console.log('peers',await Promise.all(pages.map(p=>p.locator('article').count())))
  await Promise.all(pages.map(p=>p.waitForSelector('article:nth-child(3)')))
  console.log('mesh OK')
+ await b.waitForSelector('#chatBtn.unread')
  await b.click('#chatBtn')
+ assert.equal(await b.locator('#chatBtn').getAttribute('aria-expanded'),'true')
  await b.getByText('Начинаем в семь?').waitFor()
  await message(b,'Да, я здесь')
  await a.getByText('Да, я здесь').waitFor()

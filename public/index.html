@@ -16,8 +16,13 @@
 </div>
 <div id="linkFields" hidden><label for="link">Ссылка на комнату</label><input id="link" autocomplete="off" type="password" maxlength="900" placeholder="Вставьте приглашение"></div>
 <label for="nick">Псевдоним</label><input id="nick" required maxlength="28" autocomplete="off" placeholder="Как вас показывать">
+<label class="entryMic" for="entryMic">
+<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0ZM5 11v1a7 7 0 0 0 14 0v-1M12 19v3"/><path class="slash" d="M2 2l20 20"/></svg>
+<span>Микрофон при входе</span>
+<input id="entryMic" type="checkbox" role="switch" checked autocomplete="off">
+</label>
 <button class="primary" id="join">Создать и войти</button>
-<small>Микрофон и камера при входе выключены</small></form></section>
+<small>Камера при входе выключена</small></form></section>
 <section class="saved"><h2>Мои комнаты</h2><p>Только в этом браузере</p><div id="recent"></div></section>
 </div></main>
 <main id="room" hidden>

@@ -40,7 +40,7 @@ async function join(i){
   assert.equal(await p.locator('#tools button[aria-label][title] svg').count(),7)
   assert.equal((await p.locator('#tools').textContent()).trim(),'')
   if(!i){
-    await p.context().grantPermissions(['clipboard-write','clipboard-read'])
+    await p.context().grantPermissions(['clipboard-write','clipboard-read','microphone','camera'])
     await p.click('#invite')
     url=await p.evaluate(()=>navigator.clipboard.readText())
     assert.ok(url.includes(legacy?'#v2.4.':'#v3.'))

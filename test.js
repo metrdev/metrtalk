@@ -20,7 +20,10 @@ async function join(i){
   p.setDefaultTimeout(28000)
   await p.addInitScript(()=>{
     const capture=navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices)
+    window.micRequests=0
     navigator.mediaDevices.getUserMedia=async c=>{
+      if(c.audio)window.micRequests++
+      if(window.denyOnce){window.denyOnce=false;throw new DOMException('Denied','NotAllowedError')}
       const s=await capture(c)
       if(c.audio)window.micTrack=s.getAudioTracks()[0]
       return s
@@ -31,12 +34,21 @@ async function join(i){
   await p.fill('#nick','Гость '+(i+1))
   if(!i)await snap(p,'entry')
   else await p.waitForFunction(()=>location.hash==='')
+  assert.ok(await p.isChecked('#entryMic'))
+  if(i===1){await p.uncheck('#entryMic');await snap(p,'mutedLobby')}
+  if(i===2)await p.evaluate(()=>window.denyOnce=true)
+  assert.equal(await p.evaluate(()=>window.micRequests),0)
   await p.click('#join')
   await p.waitForSelector('article')
+  await p.waitForSelector('#mic:enabled')
+  assert.equal(await p.evaluate(()=>window.micRequests),i===1?0:1)
+  assert.equal(await p.getAttribute('#mic','aria-pressed'),String(i!==1&&i!==2))
+  assert.equal(await p.getAttribute('#cam','aria-pressed'),'false')
+  if(i===2)await p.getByText('Доступ не предоставлен.',{exact:false}).waitFor()
   assert.equal(await p.locator('#tools button[aria-label][title] svg').count(),7)
   assert.equal((await p.locator('#tools').textContent()).trim(),'')
   if(!i){
-    await p.context().grantPermissions(['clipboard-write','clipboard-read'])
+    await p.context().grantPermissions(['clipboard-write','clipboard-read','microphone','camera'])
     await p.click('#invite')
     url=await p.evaluate(()=>navigator.clipboard.readText())
     assert.ok(url.includes(legacy?'#v2.4.':'#v3.'))
@@ -50,7 +62,6 @@ async function message(p,txt){
 try{
  const a=await join(0)
  await message(a,'Начинаем в семь?')
- await a.click('#mic')
  await a.waitForFunction(()=>window.micTrack)
  for(const setting of [true,false,true]){
    if(await a.evaluate(()=>window.micTrack.getSettings().noiseSuppression)!==setting)await a.click('#noise')

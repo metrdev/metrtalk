@@ -274,6 +274,7 @@ function bind(){
   profile.onMessage((data,{peerId})=>{
     const p=people.get(peerId)
     if(!p||typeof data?.name!=='string')return
+    p.ready=true
     p.name=data.name.slice(0,28)
     for(const k of ['mic','cam','screen']){
       p[k]=data[k]===true
@@ -298,6 +299,16 @@ function bind(){
     summary()
     send(profile,info(),peerId)
     send(inventory,[...records.keys()],peerId)
+    // Stagger initial offers when both peers already publish audio or video.
+    const peer=people.get(peerId)
+    if((await room.getSelf()).peerId>peerId){
+      const deadline=performance.now()+3000
+      while(people.get(peerId)===peer&&performance.now()<deadline){
+        if(peer.ready&&['mic','cam','screen'].every(k=>!peer[k]||peer.media.has(k)))break
+        await new Promise(resolve=>setTimeout(resolve,50))
+      }
+    }
+    if(people.get(peerId)!==peer)return
     for(const [kind,stream] of streams){
       try{await room.addStream(stream,{target:peerId,metadata:{kind}})}
       catch{notice('Не удалось передать поток. Выключите и включите его снова.')}
@@ -322,6 +333,7 @@ $('enter').onsubmit=async e=>{
   const name=$('nick').value.trim()
   active=selection()
   if(!name||!active)return notice('Проверьте имя и приглашение.')
+  const startMic=$('entryMic').checked
   $('join').disabled=true
   try{
     const key=active.key
@@ -338,6 +350,7 @@ $('enter').onsubmit=async e=>{
     bind()
     stopQuality=watchQuality(room,people,me)
     show($('lobby'),false);show($('room'),true)
+    if(startMic)void toggle('mic')
     summary()
     setInterval(summary,2000)
     setTimeout(()=>{if(people.size===1)notice('Пока вы одни. Если друг уже здесь, сверьте ссылку и проверьте доступность WebRTC.')},25000)

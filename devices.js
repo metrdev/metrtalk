@@ -1,10 +1,11 @@
 const $=id=>document.getElementById(id)
+const camera=$('videoinput')
 const devices=navigator.mediaDevices
 const panel=$('devices'),input=$('audioinput'),output=$('audiooutput')
 const canRoute=typeof HTMLMediaElement.prototype.setSinkId==='function'
 const key=kind=>'lobbychime:device:'+kind
-const selected={audioinput:localStorage.getItem(key(input.id))||'',audiooutput:canRoute&&localStorage.getItem(key(output.id))||''}
-let currentMic,changeMic,notify,version=0,busy=false,preview,tone
+const selected={videoinput:localStorage.getItem(key(camera.id))||'',audioinput:localStorage.getItem(key(input.id))||'',audiooutput:canRoute&&localStorage.getItem(key(output.id))||''}
+let currentMic,changeMic,currentCamera,changeCamera,notify,version=0,busy=false,preview,tone
 const defaultHint='Настройки применяются сразу и сохраняются в этом браузере.'
 const fallback='Браузер использует системный выход. Сменить его можно в настройках звука системы.'
 const missingOutput='Выход недоступен. Выберите другое устройство в настройках звука.'
@@ -15,6 +16,9 @@ function message(text,error=false){
 function remember(el,id){
   selected[el.id]=id
   try{localStorage.setItem(key(el.id),id)}catch{message('Настройка действует до перезагрузки страницы.',true)}
+}
+export function cameraOptions(id=selected.videoinput){
+  return id?{deviceId:{exact:id}}:true
 }
 export function audioOptions(base,id=selected.audioinput){
   return id?{...base,deviceId:{exact:id}}:base
@@ -46,8 +50,9 @@ function stopPreview(){
 function stopTone(){tone?.();tone=null}
 function enable(){
   input.disabled=busy||$('mic').disabled
+  camera.disabled=busy||$('cam').disabled
   output.disabled=busy||!canRoute
-  for(const id of ['allowDevices','tryMic','tryOutput','pickOutput'])$(id).disabled=busy
+  for(const id of ['allowDevices','allowCamera','tryMic','tryOutput','pickOutput'])$(id).disabled=busy
 }
 async function run(action){
   if(busy)return
@@ -65,6 +70,7 @@ async function run(action){
       'Устройство не удалось подключить. Проверьте его и выберите снова.',true)
     input.value=selected.audioinput
     output.value=selected.audiooutput
+    camera.value=selected.videoinput
   }finally{busy=false;enable()}
 }
 async function refreshList(token=version){
@@ -73,31 +79,48 @@ async function refreshList(token=version){
   const allowed=list.some(d=>d.kind==='audioinput'&&d.label)
   $('access').hidden=allowed||!!currentMic()
   $('pickOutput').hidden=!canRoute||!devices.selectAudioOutput
+  const reveal=list.some(d=>d.kind==='videoinput'&&d.label)||!!currentCamera()
+  $('allowCamera').parentElement.hidden=!!reveal
+  $('camHint').textContent=reveal?(currentCamera()?'Смена камеры видна участникам звонка.':'При входе камера выключена.'):'Для списка камер потребуется краткий доступ к видео.'
+  const video=!$('videoPane').hidden
   let missing=false
-  for(const el of [input,output]){
+  for(const el of [input,output,camera]){
     const id=selected[el.id]
     const entries=list.filter(d=>d.kind===el.id&&d.deviceId&&d.deviceId!=='default')
     el.replaceChildren(new Option('Системное устройство',''))
     for(const [i,d] of entries.entries()){
-      const name=d.label||((el===input?'Микрофон ':'Выход ')+(i+1))
+      const name=d.label||((el===input?'Микрофон ':el===camera?'Камера ':'Выход ')+(i+1))
       el.add(new Option(name,d.deviceId))
     }
     if(id&&!entries.some(d=>d.deviceId===id)){
       const unavailable=new Option('Сохранённое устройство недоступно',id)
       unavailable.disabled=true
       el.add(unavailable)
-      missing=true
+      if((el===camera)===video)missing=true
     }
     el.value=id
   }
   if(missing)message('Проверьте разрешения или выберите другое устройство.',true)
-  else if(preview)message(currentMic()?'Идёт разговор. Измеряется ваш активный микрофон.':'Проверка только у вас. Звук не передаётся в комнату.')
-  else message(canRoute?defaultHint:fallback)
+  else if(preview)message(currentMic()?.getAudioTracks()[0]?.enabled?'Идёт разговор. Измеряется ваш активный микрофон.':'Проверка только у вас. Звук не передаётся в комнату.')
+  else message(video||canRoute?defaultHint:fallback)
+}
+function tab(video){
+  stopPreview()
+  stopTone()
+  $('deviceBody').scrollTop=0
+  $('videoPane').hidden=!video
+  $('soundPane').hidden=video
+  $('videoTab').setAttribute('aria-pressed',String(video))
+  $('soundTab').setAttribute('aria-pressed',String(!video))
+  if(panel.open)refreshList().catch(()=>message('Не удалось получить список устройств.',true))
 }
 function open(){
+  tab(false)
+  camera.replaceChildren()
   input.replaceChildren()
   output.replaceChildren()
   panel.showModal()
+  panel.scrollTop=0
   enable()
   message('Ищем устройства…')
   refreshList().catch(()=>message('Не удалось получить список устройств.',true))
@@ -118,8 +141,10 @@ async function setOutput(id){
 }
 async function testMic(token){
   const live=currentMic()
-  const stream=live||await devices.getUserMedia({audio:audioOptions({})})
-  const release=()=>{if(!live)stream.getTracks().forEach(t=>t.stop())}
+  // A local preview must never enable a push-to-talk sender.
+  const stream=live?live.clone():await devices.getUserMedia({audio:audioOptions({})})
+  stream.getAudioTracks()[0].enabled=true
+  const release=()=>stream.getTracks().forEach(t=>t.stop())
   if(token!==version||!panel.open){release();return}
   let ctx,frame,timeout
   try{
@@ -142,10 +167,11 @@ async function testMic(token){
     $('tryMic').textContent='Остановить проверку'
   }catch(e){release();ctx?.close();throw e}
 }
-async function testOutput(token){
+export async function playTone(first=523,second=659,duration=.65,volume=.055,token){
   const audio=new Audio()
   await route(audio,selected.audiooutput)
-  if(token!==version||!panel.open)return
+  if(token!==undefined&&(token!==version||!panel.open))return
+  stopTone()
   const ctx=new AudioContext()
   const out=ctx.createMediaStreamDestination(),osc=ctx.createOscillator(),gain=ctx.createGain()
   osc.connect(gain).connect(out)
@@ -163,20 +189,34 @@ async function testOutput(token){
     await audio.play()
     if(tone!==done)return
     const t=ctx.currentTime
-    osc.frequency.value=523
-    osc.frequency.setValueAtTime(659,t+.28)
+    osc.frequency.value=first
+    osc.frequency.setValueAtTime(second,t+duration*.45)
     gain.gain.setValueAtTime(0,t)
-    gain.gain.linearRampToValueAtTime(.055,t+.025)
-    gain.gain.linearRampToValueAtTime(0,t+.65)
+    gain.gain.linearRampToValueAtTime(volume,t+.025)
+    gain.gain.linearRampToValueAtTime(0,t+duration)
     osc.start(t)
-    osc.stop(t+.7)
+    osc.stop(t+duration+.01)
     setTimeout(()=>{if(tone===done)stopTone()},1000)
   }catch(e){if(tone===done)stopTone();throw e}
 }
 export function setupDevices(options){
   currentMic=options.currentMic
   changeMic=options.changeMic
+  currentCamera=options.currentCamera
+  changeCamera=options.changeCamera
+  $('soundTab').onclick=()=>tab(false)
+  $('videoTab').onclick=()=>tab(true)
+  $('allowCamera').onclick=()=>run(async()=>{
+    const s=await devices.getUserMedia({video:true})
+    s.getTracks().forEach(t=>t.stop())
+  })
+  camera.onchange=()=>run(async()=>{
+    const id=camera.value
+    if(currentCamera())await changeCamera(id)
+    remember(camera,id)
+  })
   notify=options.notify
+  new MutationObserver(enable).observe($('cam'),{attributes:true,attributeFilter:['disabled']})
   new MutationObserver(enable).observe($('mic'),{attributes:true,attributeFilter:['disabled']})
   $('entrySound').onclick=$('callSound').onclick=open
   $('devicesClose').onclick=$('devicesDone').onclick=()=>panel.close()
@@ -195,7 +235,7 @@ export function setupDevices(options){
   output.onchange=()=>run(()=>setOutput(output.value))
   $('pickOutput').onclick=()=>run(async()=>setOutput((await devices.selectAudioOutput()).deviceId))
   $('tryMic').onclick=()=>preview?(stopPreview(),message('Проверка завершена.')):run(testMic)
-  $('tryOutput').onclick=()=>run(testOutput)
+  $('tryOutput').onclick=()=>run(token=>playTone(523,659,.65,.055,token))
   devices?.addEventListener('devicechange',async()=>{
     if(panel.open&&!busy)await refreshList().catch(()=>{})
     if(selected.audiooutput){

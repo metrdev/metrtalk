@@ -5,16 +5,19 @@ const panel=document.getElementById('mix')
 const slider=document.getElementById('gain')
 const mute=document.getElementById('mutePeer')
 const output=document.getElementById('gainValue')
+const game=document.getElementById('gameGain')
+const gameValue=document.getElementById('gameValue')
+const hasGame=p=>!!p.media.get('screen')?.getAudioTracks().length
 let current
 const available=()=>playbackContext()?.state==='running'
-const silent=p=>p.mix.muted||p.mix.level===0
+const silent=p=>p.mix.muted||(p.mix.level===0&&(!hasGame(p)||p.mix.game===0))
 
 export function addVolume(p,scope,userId){
   const key='lobbychime:volume:'+scope+':'+userId
   let saved
   try{saved=JSON.parse(localStorage.getItem(key))}catch{}
   const level=Number.isInteger(saved?.level)&&saved.level>=0&&saved.level<=200?saved.level:100
-  p.mix={key,level,muted:saved?.muted===true}
+  p.mix={key,level,game:Number.isInteger(saved?.game)&&saved.game>=0&&saved.game<=200?saved.game:100,muted:saved?.muted===true}
   const btn=document.createElement('button')
   btn.type='button'
   btn.className='speaker'
@@ -31,21 +34,27 @@ export function addVolume(p,scope,userId){
 function render(p){
   const off=silent(p)
   const {level}=p.mix
-  const label=off?'Звук выключен у вас':level+' %'
+  const split=hasGame(p)&&p.mix.game!==level
+  const label=off?'Звук выключен у вас':split?'Голос '+level+' % · экран '+p.mix.game+' %':level+' %'
   p.speaker.classList.toggle('silent',off)
   p.speaker.title='Громкость · '+p.name+' · '+label
   p.speaker.setAttribute('aria-label',p.speaker.title)
-  p.speaker.lastChild.textContent=off||level===100?'':level+'%'
+  p.speaker.lastChild.textContent=off||split||level===100?'':level+'%'
   if(p!==current)return
   document.getElementById('mixName').textContent=p.name
   slider.max=available()?200:100
   slider.value=level
   slider.setAttribute('aria-valuetext',level+' %')
   output.textContent=level+' %'
+  document.getElementById('screenMix').hidden=!hasGame(p)
+  game.max=slider.max
+  game.value=p.mix.game
+  gameValue.textContent=p.mix.game+' %'
+  game.setAttribute('aria-valuetext',gameValue.textContent)
   mute.textContent=off?'Включить звук':'Выключить звук'
   mute.classList.toggle('silent',off)
   document.getElementById('gainHint').textContent=off?'У вас звук отключён. Остальные слышат участника как обычно.':
-    level>100?'При усилении возможны искажения звука.':'Меняет голос и звук демонстрации только у вас.'
+    level>100||hasGame(p)&&p.mix.game>100?'При усилении возможны искажения звука.':'Громкость меняется только у вас.'
 }
 function disconnect(stream){
   const boost=stream.boost
@@ -62,11 +71,11 @@ export function disposeAudio(stream){
   stream.audioEl.remove()
   disconnect(stream)
 }
-function play(stream,p){
+function play(stream,p,kind){
   const audio=stream.audioEl
   if(!audio)return
-  const level=p.mix.level/100
-  audio.muted=silent(p)
+  const level=(kind==='screen'?p.mix.game:p.mix.level)/100
+  audio.muted=p.mix.muted||level===0
   audio.volume=Math.min(1,level)
   // Keep the native playback path at normal levels. Amplify only this receiver.
   if(level>1&&available()){
@@ -89,7 +98,7 @@ function play(stream,p){
 }
 export function updateVolume(p){
   if(!p.speaker)return
-  for(const s of p.media.values())play(s,p)
+  for(const [kind,s] of p.media)play(s,p,kind)
   render(p)
 }
 export function removeVolume(p){
@@ -97,15 +106,20 @@ export function removeVolume(p){
   if(current===p)panel.close()
   for(const s of p.media.values())disposeAudio(s)
 }
-function change(level,muted){
+function change(level,muted,game=current?.mix.game){
   if(!current)return
-  Object.assign(current.mix,{level,muted})
+  Object.assign(current.mix,{level,muted,game})
   updateVolume(current)
-  try{localStorage.setItem(current.mix.key,JSON.stringify({level,muted}))}catch{}
+  try{localStorage.setItem(current.mix.key,JSON.stringify({level,muted,game}))}catch{}
 }
 slider.oninput=()=>change(slider.valueAsNumber,false)
-mute.onclick=()=>change(current.mix.level||100,!silent(current))
-document.getElementById('gainReset').onclick=()=>change(100,false)
+game.oninput=()=>change(current.mix.level,false,game.valueAsNumber)
+mute.onclick=()=>{
+  const {level,game,muted}=current.mix
+  if(!muted&&silent(current))change(100,false,100)
+  else change(level,!muted,game)
+}
+document.getElementById('gainReset').onclick=()=>change(100,false,100)
 document.getElementById('mixClose').onclick=()=>panel.close()
 panel.onclick=e=>{if(e.target===panel)panel.close()}
 panel.onclose=()=>{current=null}

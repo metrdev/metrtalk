@@ -201,8 +201,9 @@ export function watchQuality(room,people,me){
     }
   }
   const task=setInterval(poll,1500)
-  return ()=>{
+  return reconnecting=>{
     clearInterval(task)
+    if(reconnecting)return
     people.forEach(removeMeter)
     context?.close().catch(()=>{})
   }

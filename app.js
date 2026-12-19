@@ -1,5 +1,7 @@
-import {setupDevices,audioOptions,playRemote} from './devices.js'
-import {addExpand,showVideo,collapse,capture} from './display.js'
+import {arm,chime} from './controls.js'
+import {setupFiles} from './files.js'
+import {cameraOptions,setupDevices,audioOptions,playRemote} from './devices.js'
+import {layout,setupDisplay,addExpand,showVideo,collapse,capture} from './display.js'
 import {addVolume,updateVolume,removeVolume,disposeAudio} from './volume.js'
 import {addBadge,initMeters,syncMeter,removeMeter,watchQuality} from './quality.js'
 let stopQuality
@@ -145,11 +147,14 @@ function receive(batch){
   }
   if(changed){
     renderChat()
-    if($('chatPanel').hidden){
+    unread()
+  }
+}
+function unread(){
+  if($('chatPanel').hidden){
       $('chatBtn').classList.add('unread')
       $('chatBtn').title='Открыть чат · новые сообщения'
       $('chatBtn').setAttribute('aria-label','Чат, есть новые сообщения')
-    }
   }
 }
 function send(action,data,target){
@@ -177,6 +182,10 @@ function paint(p){
 }
 function summary(){
   const online=Object.values(getRelaySockets()).some(s=>s.readyState===1)
+  if(!navigator.onLine||restoring||rediscovery&&people.size===1){
+    $('status').textContent=!navigator.onLine?'Нет сети · ждём подключения':'Восстанавливаем связь…'
+    return
+  }
   $('status').textContent=active.label+' · В сети: '+people.size+(people.size===1&&!online?' · поиск…':'')
 }
 function info(){
@@ -209,7 +218,8 @@ function stop(kind){
   if(!stream)return
   streams.delete(kind);me.media.delete(kind)
   stream.getTracks().forEach(t=>t.stop())
-  room.removeStream(stream)
+  if(kind==='mic')arm()
+  if(!restoring)room.removeStream(stream)
   refresh()
 }
 let noise=localStorage.getItem(store+'noise')!=='off'
@@ -221,8 +231,21 @@ function showNoise(){
 }
 showNoise()
 const voice=()=>({noiseSuppression:noise,echoCancellation:true,autoGainControl:true})
-setupDevices({currentMic:()=>streams.get('mic'),changeMic,notify:notice})
+setupDevices({
+  currentMic:()=>streams.get('mic'),changeMic:id=>changeDevice('mic',id),
+  currentCamera:()=>streams.get('cam'),changeCamera:id=>changeDevice('cam',id),
+  notify:notice
+})
+setupDisplay(()=>streams.get('screen'),()=>Object.values(room?.getPeers()||{}).map(p=>p.connection).filter(Boolean))
+function watchCamera(stream,track){
+  track.onended=()=>{
+    if(streams.get('cam')!==stream)return
+    stop('cam')
+    notice('Камера отключена. Проверьте настройки видео.')
+  }
+}
 function watchMic(stream,track){
+  arm(track)
   track.onended=()=>{
     if(streams.get('mic')!==stream)return
     stop('mic')
@@ -234,33 +257,40 @@ function watchMic(stream,track){
     notice('Браузер изменил настройку шумоподавления.')
   }
 }
-async function changeMic(id){
-  const stream=streams.get('mic')
-  const old=stream.getAudioTracks()[0]
-  $('mic').disabled=$('noise').disabled=true
+async function changeDevice(kind,id){
+  const stream=streams.get(kind)
+  const old=stream.getTracks()[0]
+  const audio=kind==='mic'
+  $(kind).disabled=true
+  if(audio)$('noise').disabled=true
   let next
   try{
-    const replacement=await navigator.mediaDevices.getUserMedia({audio:audioOptions(voice(),id)})
-    next=replacement.getAudioTracks()[0]
-    if(streams.get('mic')!==stream){next.stop();return}
-    try{await room.replaceTrack(old,next)}
-    catch(e){
-      await room.replaceTrack(next,old).catch(()=>{})
-      throw e
+    const replacement=await navigator.mediaDevices.getUserMedia(audio?{audio:audioOptions(voice(),id)}:{video:cameraOptions(id)})
+    next=replacement.getTracks()[0]
+    if(audio)next.enabled=!$('push').checked
+    if(streams.get(kind)!==stream){next.stop();return}
+    const session=room
+    if(!restoring){
+      try{await session.replaceTrack(old,next)}
+      catch(e){
+        await session.replaceTrack(next,old).catch(()=>{})
+        throw e
+      }
     }
-    if(streams.get('mic')!==stream){next.stop();return}
+    if(streams.get(kind)!==stream){next.stop();return}
     old.onended=null
     stream.addTrack(next)
     stream.removeTrack(old)
     old.stop()
-    watchMic(stream,next)
+    if(audio)watchMic(stream,next)
+    else watchCamera(stream,next)
     paint(me)
   }catch(e){
     if(next&&!stream.getTracks().includes(next))next.stop()
     throw e
   }finally{
-    $('mic').disabled=false
-    showNoise()
+    $(kind).disabled=false
+    if(audio)showNoise()
   }
 }
 $('noise').onclick=async()=>{
@@ -289,25 +319,98 @@ async function toggle(kind){
   $(kind).disabled=true
   try{
     const stream=kind==='screen'?await capture():
-      await navigator.mediaDevices.getUserMedia({video:kind==='cam',audio:kind==='mic'?audioOptions(voice()):false})
+      await navigator.mediaDevices.getUserMedia({video:kind==='cam'?cameraOptions():false,audio:kind==='mic'?audioOptions(voice()):false})
     streams.set(kind,stream)
     if(kind==='mic')watchMic(stream,stream.getAudioTracks()[0])
+    else if(kind==='cam')watchCamera(stream,stream.getVideoTracks()[0])
     else stream.getVideoTracks()[0].onended=()=>{if(streams.get(kind)===stream)stop(kind)}
     attach(me,kind,stream)
     refresh()
-    if(people.size>1)await room.addStream(stream,{metadata:{kind}})
+    if(people.size>1&&!restoring)await room.addStream(stream,{metadata:{kind}})
   }catch(e){
     if(streams.has(kind))stop(kind)
-    notice(e.name==='NotAllowedError'?'Доступ не предоставлен. Проверьте разрешения сайта.':kind==='mic'?'Не удалось включить микрофон. Выберите устройство в настройках звука.':'Не удалось включить устройство. '+e.name)
+    if(kind==='screen'&&e.name==='NotAllowedError')return
+    notice(e.name==='NotAllowedError'?'Доступ не предоставлен. Проверьте разрешения сайта.':kind==='mic'?'Не удалось включить микрофон. Выберите устройство в настройках звука.':kind==='cam'?'Проверьте камеру в настройках видео.':'Не удалось запустить демонстрацию.')
   }finally{$(kind).disabled=false}
 }
-for(const k of ['mic','cam','screen'])$(k).onclick=()=>toggle(k)
+for(const k of ['mic','cam','screen'])$(k).onclick=async()=>{
+  await toggle(k)
+  if(k==='mic')chime(streams.has('mic')?'on':'off')
+}
 
+let rediscovery=0,disconnectFiles,restoring=false,left=false,monitorId,retryId,failedSince,wait=2000
+function connect(){
+  const key=active.key
+  return joinRoom({appId:active.legacy?'metrdev-metrtalk-v1':'lobbychime-v2',password:key,
+      relayConfig:{urls:['wss://relay.ditto.pub','wss://relay.nostrhub.fr','wss://relay.primal.net','wss://relay.snort.social'],redundancy:4}},scope)
+}
+function drop(id){
+  const peer=people.get(id)
+  collapse(peer)
+  removeVolume(peer)
+  removeMeter(peer)
+  disconnectFiles?.(id)
+  peer?.box.remove()
+  people.delete(id)
+  layout()
+}
+function connected(){
+  return Object.values(room.getPeers()).some(p=>!p.direct||p.connection?.connectionState==='connected')
+}
+function retry(delay){
+  clearTimeout(retryId)
+  retryId=setTimeout(recover,delay)
+}
+async function recover(){
+  if(left||!navigator.onLine||!me)return
+  if(!restoring&&connected()){rediscovery=0;summary();return}
+  restoring=true
+  summary()
+  try{
+    stopQuality?.(true)
+    stopQuality=null
+    for(const id of people.keys())if(id!=='me')drop(id)
+    await room.leave()
+    if(left)return
+    room=connect()
+    bind()
+    stopQuality=watchQuality(room,people,me)
+    failedSince=null
+    restoring=false
+    // A relay being online does not mean the other browser has seen us yet.
+    if(rediscovery>0)retry(rediscovery--===2?10000:18000)
+    wait=2000
+    summary()
+  }catch{
+    retry(wait)
+    wait=Math.min(wait*2,30000)
+  }
+}
+function monitor(){
+  summary()
+  if(left||restoring||!navigator.onLine)return
+  const relays=Object.values(getRelaySockets()).some(s=>s.readyState===1)
+  if(connected()||people.size===1&&relays)failedSince=null
+  else{
+    failedSince??=Date.now()
+    if(Date.now()-failedSince>20000)void recover()
+  }
+}
+window.addEventListener('offline',()=>{
+  if(!me||left)return
+  clearTimeout(retryId)
+  rediscovery=people.size>1?2:0
+  summary()
+})
+window.addEventListener('online',()=>{if(me&&!left){summary();retry(1200)}})
 function bind(){
+  const session=room
+  disconnectFiles=setupFiles(room,people,notice,unread)
   profile=room.makeAction('profile')
   chat=room.makeAction('history')
   inventory=room.makeAction('known')
   profile.onMessage((data,{peerId})=>{
+    if(session!==room)return
     const p=people.get(peerId)
     if(!p||typeof data?.name!=='string')return
     p.ready=true
@@ -322,15 +425,19 @@ function bind(){
     paint(p)
   })
   inventory.onMessage(async(ids,{peerId})=>{
-    if(!people.has(peerId)||!Array.isArray(ids))return
+    if(session!==room||!people.has(peerId)||!Array.isArray(ids))return
     const known=new Set(ids)
     const missing=[...records.values()].filter(m=>!known.has(m.id))
-    for(let i=0;i<missing.length;i+=24)await send(chat,missing.slice(i,i+24),peerId)
+    for(let i=0;session===room&&i<missing.length;i+=24)await send(chat,missing.slice(i,i+24),peerId)
   })
   chat.onMessage((data,{peerId})=>{if(people.has(peerId))receive(data)})
   room.onPeerJoin(async({peerId,userId})=>{
     if(people.has(peerId))return
+    if(room!==session||restoring||left)return
+    clearTimeout(retryId)
+    rediscovery=0
     tile(peerId,'Участник',userId)
+    chime('join')
     if(people.size===7)notice('В большом звонке видео может замедлять связь. При необходимости выключите камеры.')
     summary()
     send(profile,info(),peerId)
@@ -351,15 +458,14 @@ function bind(){
     }
   })
   room.onPeerStream((stream,{peerId,metadata})=>{
+    if(session!==room)return
     const p=people.get(peerId)
     if(p&&['mic','cam','screen'].includes(metadata?.kind))attach(p,metadata.kind,stream)
   })
   room.onPeerLeave(({peerId})=>{
-    collapse(people.get(peerId))
-    removeVolume(people.get(peerId))
-    removeMeter(people.get(peerId))
-    people.get(peerId)?.box.remove()
-    people.delete(peerId)
+    if(room!==session||!people.has(peerId))return
+    drop(peerId)
+    if(!restoring&&!left)chime('leave')
     summary()
   })
   room.onError(e=>{console.warn('Room',e.code);if(e.code?.includes('full'))notice('Участник использует прежнюю версию. Попросите его обновить страницу.')})
@@ -376,8 +482,7 @@ $('enter').onsubmit=async e=>{
     scope=await digest(encode(active))
     initMeters()
     await loadHistory()
-    room=joinRoom({appId:active.legacy?'metrdev-metrtalk-v1':'lobbychime-v2',password:key,
-      relayConfig:{urls:['wss://relay.ditto.pub','wss://relay.nostrhub.fr','wss://relay.primal.net','wss://relay.snort.social'],redundancy:4}},scope)
+    room=connect()
     localStorage.setItem(store+'nick',name)
     localStorage.setItem(store+'room:'+key,encode(active))
     $('link').value=''
@@ -388,8 +493,8 @@ $('enter').onsubmit=async e=>{
     show($('lobby'),false);show($('room'),true)
     if(startMic)void toggle('mic')
     summary()
-    setInterval(summary,2000)
-    setTimeout(()=>{if(people.size===1)notice('Пока вы одни. Если друг уже здесь, сверьте ссылку и проверьте доступность WebRTC.')},25000)
+    monitorId=setInterval(monitor,2000)
+    setTimeout(()=>{if(people.size===1&&navigator.onLine&&!restoring&&!rediscovery)notice('Пока вы одни. Если друг уже здесь, сверьте ссылку и проверьте доступность WebRTC.')},25000)
   }catch(err){
     console.error(err.name)
     $('join').disabled=false
@@ -423,6 +528,10 @@ $('chatBtn').onclick=()=>{
 $('close').onclick=()=>$('chatBtn').click()
 document.onkeydown=e=>{if(e.key==='Escape'&&!document.querySelector('dialog[open]')&&!side.hidden)$('close').click()}
 function leave(){
+  left=true
+  clearInterval(monitorId)
+  clearTimeout(retryId)
+  arm()
   people.forEach(removeVolume)
   stopQuality?.()
   streams.forEach(s=>s.getTracks().forEach(t=>t.stop()))

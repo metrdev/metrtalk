@@ -1,3 +1,4 @@
+import {playRemote} from './devices.js'
 import {playbackContext} from './quality.js'
 
 const panel=document.getElementById('mix')
@@ -83,7 +84,7 @@ function play(stream,p){
   const target=stream.boost?.dest.stream||stream
   if(audio.srcObject!==target){
     audio.srcObject=target
-    audio.play().catch(e=>{if(e.name!=='AbortError'&&audio.isConnected)audio.dispatchEvent(new Event('playblocked'))})
+    void playRemote(audio)
   }
 }
 export function updateVolume(p){

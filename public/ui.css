@@ -54,7 +54,7 @@ aside{display:flex;flex-direction:column;width:min(350px,100%);background:#191b1
 #leave{background:#d83c50;color:white;border:0;margin-left:10px}
 #leave svg{fill:currentColor;width:26px;height:26px}
 #invite{margin-left:10px}
-@media(max-width:540px){#tools{gap:4px}#tools button{width:clamp(36px,calc((100vw - 40px)/7),46px);height:46px;border-radius:13px}#tools svg{width:21px;height:21px}#invite,#leave{margin:0}}
+@media(max-width:540px){#tools{gap:4px}#tools button{width:clamp(32px,calc((100vw - 44px)/8),46px);height:46px;border-radius:13px}#tools svg{width:21px;height:21px}#invite,#leave{margin:0}}
 
 article::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;box-shadow:inset 0 0 0 0 #5cf08b;transition:box-shadow .16s}
 article.talking::after{box-shadow:inset 0 0 0 3px #5cf08b,inset 0 0 22px #54eb8121;transition-duration:.05s}
@@ -65,11 +65,11 @@ article.talking::after{box-shadow:inset 0 0 0 3px #5cf08b,inset 0 0 22px #54eb81
 [data-level="4"],[data-level="3"]{color:#86efac}[data-level="2"]{color:#ffc669}[data-level="1"]{color:#ff858d}
 .signal[data-level="0"] i,.signal[data-level="1"] i:nth-child(n+2),.signal[data-level="2"] i:nth-child(n+3),.signal[data-level="3"] i:nth-child(4){background:#5e636a}
 #tiles article:first-child .signal{color:#86efac}
-#mix,#quality{padding:0;width:min(460px,94vw);max-width:96vw;border:1px solid #404546;background:#1a1d21;color:#f5f6f7;border-radius:22px;box-shadow:0 12px 64px #0007;font-size:14px;font-variant-numeric:tabular-nums}
-#mix::backdrop,#quality::backdrop{background:#05070aaf}
+#devices,#mix,#quality{padding:0;width:min(460px,94vw);max-width:96vw;border:1px solid #404546;background:#1a1d21;color:#f5f6f7;border-radius:22px;box-shadow:0 12px 64px #0007;font-size:14px;font-variant-numeric:tabular-nums}
+#devices::backdrop,#mix::backdrop,#quality::backdrop{background:#05070aaf}
 .sheet{padding:clamp(14px,4vw,24px)}
 .sheet .row:first-child{margin-bottom:20px}
-#mixName,#qualityName{min-width:0}#mixClose,#qualityClose{flex:none;padding:2px 12px;font-size:22px}
+#mixName,#qualityName{min-width:0}#devicesClose,#mixClose,#qualityClose{flex:none;padding:2px 12px;font-size:22px}
 #voiceLevel{width:100%;height:17px;display:block;margin:4px 0;accent-color:#86efac}
 #voiceLevel::-webkit-meter-bar{background:#373e43;border:0}
 #voiceLevel::-webkit-meter-optimum-value{background:#86efac}
@@ -123,3 +123,29 @@ article.expanded::after{display:none}
 #entryMic::before{content:"";display:block;width:20px;height:20px;background:white;border-radius:50%}
 #entryMic:checked{background:var(--green)}
 #entryMic:checked::before{transform:translateX(20px);background:#152318}
+
+#entrySound{display:flex;align-items:center;gap:10px;width:100%;margin-top:16px;padding:12px 14px;font-size:15px;text-align:left;background:#23292a}
+#entrySound span{margin-left:auto;font-size:21px;line-height:1;color:#c6d1cf}
+#entrySound svg{width:20px;fill:none;stroke:var(--green);stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+#devices select{display:block;width:100%;font:inherit;font-size:15px;padding:12px 8px;color:#fff;background:#111518;border:1px solid #444c50;border-radius:12px;text-overflow:ellipsis}
+#devices label{font-weight:600;margin-top:20px}
+#devices button:disabled{cursor:default}
+#devices select:focus-visible{outline:2px solid #bca3ff}
+#devices .soundTest{margin-top:8px;justify-content:flex-start;flex-wrap:wrap}
+.soundTest button,#allowDevices{font-size:13px;border-radius:10px;padding:8px 11px}
+#access{background:#242b2c;padding:12px;border-radius:12px}
+#access p{margin:0 0 10px}
+#micLevel{flex:1;min-width:50px;height:20px;accent-color:var(--green)}
+#micLevel::-webkit-meter-bar{background:#3a4242;border:0}
+#micLevel::-webkit-meter-optimum-value{background:var(--green)}
+#devicesDone{width:100%;margin-top:14px}
+#devices #deviceMessage{margin-top:16px;min-height:38px}
+#devices #deviceMessage.error{color:#ffb6bc}
+@media(max-width:360px){#tools{gap:3px}#tools svg{width:19px;height:19px}}
+@media(max-height:650px){
+  #devices .sheet{padding:12px}
+  #devices .row:first-child{margin-bottom:10px}
+  #devices label,#devices #deviceMessage,#devicesDone{margin-top:10px}
+  #devices select,#devicesDone{padding-block:8px}
+  #access{padding:8px}
+}

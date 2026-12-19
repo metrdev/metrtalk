@@ -37,7 +37,7 @@ async function join(i){
   else await p.waitForFunction(()=>location.hash==='')
   await p.click('#join')
   await p.waitForSelector('article')
-  assert.equal(await p.locator('#tools button[aria-label][title] svg').count(),7)
+  assert.equal(await p.locator('#tools button[aria-label][title] svg').count(),8)
   assert.equal((await p.locator('#tools').textContent()).trim(),'')
   if(!i){
     await p.context().grantPermissions(['clipboard-write','clipboard-read','microphone','camera'])

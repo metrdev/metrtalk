@@ -1,3 +1,4 @@
+import {setupDevices,audioOptions,playRemote} from './devices.js'
 import {addExpand,showVideo,collapse,capture} from './display.js'
 import {addVolume,updateVolume,removeVolume,disposeAudio} from './volume.js'
 import {addBadge,initMeters,syncMeter,removeMeter,watchQuality} from './quality.js'
@@ -202,7 +203,7 @@ function attach(p,kind,stream){
   }
   paint(p)
 }
-document.addEventListener('click',()=>document.querySelectorAll('audio').forEach(a=>{if(a.paused)a.play().catch(()=>{})}))
+document.addEventListener('click',()=>document.querySelectorAll('audio').forEach(a=>{if(a.paused)void playRemote(a)}))
 function stop(kind){
   const stream=streams.get(kind)
   if(!stream)return
@@ -220,6 +221,48 @@ function showNoise(){
 }
 showNoise()
 const voice=()=>({noiseSuppression:noise,echoCancellation:true,autoGainControl:true})
+setupDevices({currentMic:()=>streams.get('mic'),changeMic,notify:notice})
+function watchMic(stream,track){
+  track.onended=()=>{
+    if(streams.get('mic')!==stream)return
+    stop('mic')
+    notice('Микрофон отключён. Проверьте настройки звука.')
+  }
+  if(supported&&track.getSettings().noiseSuppression!==noise){
+    noise=track.getSettings().noiseSuppression===true
+    showNoise()
+    notice('Браузер изменил настройку шумоподавления.')
+  }
+}
+async function changeMic(id){
+  const stream=streams.get('mic')
+  const old=stream.getAudioTracks()[0]
+  $('mic').disabled=$('noise').disabled=true
+  let next
+  try{
+    const replacement=await navigator.mediaDevices.getUserMedia({audio:audioOptions(voice(),id)})
+    next=replacement.getAudioTracks()[0]
+    if(streams.get('mic')!==stream){next.stop();return}
+    try{await room.replaceTrack(old,next)}
+    catch(e){
+      await room.replaceTrack(next,old).catch(()=>{})
+      throw e
+    }
+    if(streams.get('mic')!==stream){next.stop();return}
+    old.onended=null
+    stream.addTrack(next)
+    stream.removeTrack(old)
+    old.stop()
+    watchMic(stream,next)
+    paint(me)
+  }catch(e){
+    if(next&&!stream.getTracks().includes(next))next.stop()
+    throw e
+  }finally{
+    $('mic').disabled=false
+    showNoise()
+  }
+}
 $('noise').onclick=async()=>{
   noise=!noise
   const track=streams.get('mic')?.getAudioTracks()[0]
@@ -246,23 +289,16 @@ async function toggle(kind){
   $(kind).disabled=true
   try{
     const stream=kind==='screen'?await capture():
-      await navigator.mediaDevices.getUserMedia({video:kind==='cam',audio:kind==='mic'?voice():false})
-    if(kind==='mic'&&supported){
-      const applied=stream.getAudioTracks()[0].getSettings().noiseSuppression
-      if(applied!==noise){
-        noise=applied===true
-        showNoise()
-        notice('Браузер изменил настройку шумоподавления.')
-      }
-    }
-    streams.set(kind,stream);
-    (kind==='screen'?stream.getVideoTracks()[0]:stream.getTracks()[0]).onended=()=>{if(streams.get(kind)===stream)stop(kind)}
+      await navigator.mediaDevices.getUserMedia({video:kind==='cam',audio:kind==='mic'?audioOptions(voice()):false})
+    streams.set(kind,stream)
+    if(kind==='mic')watchMic(stream,stream.getAudioTracks()[0])
+    else stream.getVideoTracks()[0].onended=()=>{if(streams.get(kind)===stream)stop(kind)}
     attach(me,kind,stream)
     refresh()
     if(people.size>1)await room.addStream(stream,{metadata:{kind}})
   }catch(e){
     if(streams.has(kind))stop(kind)
-    notice(e.name==='NotAllowedError'?'Доступ не предоставлен. Проверьте разрешения сайта.':'Не удалось включить устройство. '+e.name)
+    notice(e.name==='NotAllowedError'?'Доступ не предоставлен. Проверьте разрешения сайта.':kind==='mic'?'Не удалось включить микрофон. Выберите устройство в настройках звука.':'Не удалось включить устройство. '+e.name)
   }finally{$(kind).disabled=false}
 }
 for(const k of ['mic','cam','screen'])$(k).onclick=()=>toggle(k)
@@ -385,7 +421,7 @@ $('chatBtn').onclick=()=>{
   else $('chatBtn').focus()
 }
 $('close').onclick=()=>$('chatBtn').click()
-document.onkeydown=e=>{if(e.key==='Escape'&&!$('mix').open&&!$('quality').open&&!side.hidden)$('close').click()}
+document.onkeydown=e=>{if(e.key==='Escape'&&!document.querySelector('dialog[open]')&&!side.hidden)$('close').click()}
 function leave(){
   people.forEach(removeVolume)
   stopQuality?.()

@@ -45,7 +45,7 @@ async function join(i){
   assert.equal(await p.getAttribute('#mic','aria-pressed'),String(i!==1&&i!==2))
   assert.equal(await p.getAttribute('#cam','aria-pressed'),'false')
   if(i===2)await p.getByText('Доступ не предоставлен.',{exact:false}).waitFor()
-  assert.equal(await p.locator('#tools button[aria-label][title] svg').count(),7)
+  assert.equal(await p.locator('#tools button[aria-label][title] svg').count(),8)
   assert.equal((await p.locator('#tools').textContent()).trim(),'')
   if(!i){
     await p.context().grantPermissions(['clipboard-write','clipboard-read','microphone','camera'])

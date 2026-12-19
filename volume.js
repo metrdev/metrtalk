@@ -13,9 +13,9 @@ const available=()=>playbackContext()?.state==='running'
 const silent=p=>p.mix.muted||(p.mix.level===0&&(!hasGame(p)||p.mix.game===0))
 
 export function addVolume(p,scope,userId){
-  const key='lobbychime:volume:'+scope+':'+userId
+  const key=p.bot?null:'lobbychime:volume:'+scope+':'+userId
   let saved
-  try{saved=JSON.parse(localStorage.getItem(key))}catch{}
+  try{if(key)saved=JSON.parse(localStorage.getItem(key))}catch{}
   const level=Number.isInteger(saved?.level)&&saved.level>=0&&saved.level<=200?saved.level:100
   p.mix={key,level,game:Number.isInteger(saved?.game)&&saved.game>=0&&saved.game<=200?saved.game:100,muted:saved?.muted===true}
   const btn=document.createElement('button')
@@ -47,6 +47,7 @@ function render(p){
   p.speaker.lastChild.textContent=off||split||level===100?'':level+'%'
   if(p!==current)return
   document.getElementById('mixName').textContent=p.name
+  document.getElementById('gainLabel').textContent=p.bot?'Звук вкладки':'Голос'
   slider.max=available()?200:100
   slider.value=level
   setLevel(slider,output)
@@ -113,6 +114,7 @@ function change(level,muted,game=current?.mix.game){
   if(!current)return
   Object.assign(current.mix,{level,muted,game})
   updateVolume(current)
+  if(!current.mix.key)return
   try{localStorage.setItem(current.mix.key,JSON.stringify({level,muted,game}))}catch{}
 }
 slider.oninput=()=>change(slider.valueAsNumber,false)

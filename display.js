@@ -49,7 +49,7 @@ export function addExpand(p){
   }
 }
 export function showVideo(p){
-  const stream=p.media.get(p.screen?'screen':'cam')
+  const stream=p.bot?(p.screen?p.media.get('tab'):null):p.media.get(p.screen?'screen':'cam')
   if(p.video.srcObject!==stream){
     collapse(p)
     p.video.srcObject=stream||null

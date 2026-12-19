@@ -1,4 +1,5 @@
 import {arm,chime} from './controls.js'
+import {setupBots} from './bots.js'
 import {setupFiles} from './files.js'
 import {cameraOptions,setupDevices,audioOptions,playRemote} from './devices.js'
 import {layout,setupDisplay,addExpand,showVideo,collapse,capture} from './display.js'
@@ -212,8 +213,9 @@ function summary(){
   }
   $('status').textContent=active.label+' · В сети: '+people.size+(people.size===1&&!online?' · поиск…':'')
 }
+const bots=setupBots({people,room:()=>restoring?null:room,self:()=>me,refresh,notify:notice,setMedia})
 function info(){
-  return {name:me.name,mic:streams.has('mic'),cam:streams.has('cam'),screen:streams.has('screen')}
+  return {name:me.name,tabs:bots.info(),mic:streams.has('mic'),cam:streams.has('cam'),screen:streams.has('screen')}
 }
 function refresh(){
   Object.assign(me,info())
@@ -224,7 +226,7 @@ function refresh(){
   }
   if(people.size>1)send(profile,info())
 }
-function attach(p,kind,stream){
+function setMedia(p,kind,stream){
   const old=p.media.get(kind)
   disposeAudio(old)
   p.media.set(kind,stream)
@@ -234,6 +236,9 @@ function attach(p,kind,stream){
     p.box.append(audio)
     audio.addEventListener('playblocked',()=>{notice('Нажмите на окно звонка, чтобы включить звук.')})
   }
+}
+function attach(p,kind,stream){
+  setMedia(p,kind,stream)
   paint(p)
 }
 document.addEventListener('click',()=>document.querySelectorAll('audio').forEach(a=>{if(a.paused)void playRemote(a)}))
@@ -373,6 +378,7 @@ function drop(id){
   collapse(peer)
   removeVolume(peer)
   removeMeter(peer)
+  bots.drop(peer)
   disconnectFiles?.(id)
   peer?.box.remove()
   people.delete(id)
@@ -439,6 +445,7 @@ function bind(){
     if(!p||typeof data?.name!=='string')return
     p.ready=true
     p.name=data.name.slice(0,28)
+    bots.sync(p,data.tabs)
     for(const k of ['mic','cam','screen']){
       p[k]=data[k]===true
       if(!p[k]){
@@ -471,7 +478,7 @@ function bind(){
     if((await room.getSelf()).peerId>peerId){
       const deadline=performance.now()+3000
       while(people.get(peerId)===peer&&performance.now()<deadline){
-        if(peer.ready&&['mic','cam','screen'].every(k=>!peer[k]||peer.media.has(k)))break
+        if(peer.ready&&['mic','cam','screen'].every(k=>!peer[k]||peer.media.has(k))&&peer.bots.size===peer.botInfo.size)break
         await new Promise(resolve=>setTimeout(resolve,50))
       }
     }
@@ -480,10 +487,12 @@ function bind(){
       try{await room.addStream(stream,{target:peerId,metadata:{kind}})}
       catch{notice('Не удалось передать поток. Выключите и включите его снова.')}
     }
+    if(session===room&&people.get(peerId)===peer)await bots.join(peer)
   })
   room.onPeerStream((stream,{peerId,metadata})=>{
     if(session!==room)return
     const p=people.get(peerId)
+    if(p&&metadata?.kind==='tab')return bots.receive(p,metadata.id,stream)
     if(p&&['mic','cam','screen'].includes(metadata?.kind))attach(p,metadata.kind,stream)
   })
   room.onPeerLeave(({peerId})=>{
@@ -517,7 +526,7 @@ $('enter').onsubmit=async e=>{
     refresh()
     bind()
     stopQuality=watchQuality(room,people,me)
-    show($('lobby'),false);show($('room'),true)
+    show($('lobby'),false);show($('room'),true);show($('addBot'),true)
     if(startMic)void toggle('mic')
     summary()
     monitorId=setInterval(monitor,2000)
@@ -556,6 +565,7 @@ $('close').onclick=()=>$('chatBtn').click()
 document.onkeydown=e=>{if(e.key==='Escape'&&!document.querySelector('dialog[open]')&&!side.hidden)$('close').click()}
 function leave(){
   left=true
+  bots.close()
   clearInterval(monitorId)
   clearTimeout(retryId)
   arm()

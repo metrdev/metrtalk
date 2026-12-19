@@ -1,3 +1,4 @@
+import {addExpand,showVideo,collapse,capture} from './display.js'
 import {addVolume,updateVolume,removeVolume,disposeAudio} from './volume.js'
 import {addBadge,initMeters,syncMeter,removeMeter,watchQuality} from './quality.js'
 let stopQuality
@@ -157,11 +158,11 @@ function tile(id,name,userId){
   const box=make('article',''),avatar=make('div','avatar'),caption=make('span','caption')
   const video=make('video','')
   video.autoplay=true;video.playsInline=true;video.muted=true;video.hidden=true
-  video.ondblclick=()=>video.requestFullscreen?.()
   box.append(avatar,video,caption)
   $('tiles').append(box)
   const peer={id,box,avatar,caption,video,name,media:new Map()}
   if(id!=='me')addVolume(peer,scope,userId||id)
+  addExpand(peer)
   addBadge(peer)
   people.set(id,peer)
   paint(peer)
@@ -171,9 +172,7 @@ function paint(p){
   updateVolume(p)
   syncMeter(p)
   p.caption.textContent=p.name+(p.id==='me'?' · вы':'')+(p.mic?'':' · без микр.')+(p.screen?' · экран':'')
-  const stream=p.media.get(p.screen?'screen':'cam')
-  if(p.video.srcObject!==stream)p.video.srcObject=stream||null
-  p.video.hidden=!(stream&&(p.cam||p.screen))
+  showVideo(p)
 }
 function summary(){
   const online=Object.values(getRelaySockets()).some(s=>s.readyState===1)
@@ -246,7 +245,7 @@ async function toggle(kind){
   if(streams.has(kind))return stop(kind)
   $(kind).disabled=true
   try{
-    const stream=kind==='screen'?await navigator.mediaDevices.getDisplayMedia({video:true,audio:true}):
+    const stream=kind==='screen'?await capture():
       await navigator.mediaDevices.getUserMedia({video:kind==='cam',audio:kind==='mic'?voice():false})
     if(kind==='mic'&&supported){
       const applied=stream.getAudioTracks()[0].getSettings().noiseSuppression
@@ -309,6 +308,7 @@ function bind(){
     if(p&&['mic','cam','screen'].includes(metadata?.kind))attach(p,metadata.kind,stream)
   })
   room.onPeerLeave(({peerId})=>{
+    collapse(people.get(peerId))
     removeVolume(people.get(peerId))
     removeMeter(people.get(peerId))
     people.get(peerId)?.box.remove()

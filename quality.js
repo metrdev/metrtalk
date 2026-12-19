@@ -1,3 +1,4 @@
+import {monitor,displayStats} from './video-stats.js'
 // All measurements stay in the local browser. Only microphone streams reach the analyser.
 const $=id=>document.getElementById(id)
 const panel=$('quality')
@@ -115,6 +116,7 @@ function render(p){
   renderLevel(p)
   const audio=p.media.get('mic')?.audioEl
   $('playState').textContent=!p.mic?'Микрофон выключен':audio?.muted?'Вы отключили звук этого участника у себя':!p.media.has('mic')?'Ожидание звука…':audio?.paused?'Браузер приостановил звук. Нажмите на окно звонка.':own?'Уровень звука после обработки микрофона':'Уровень звука на этом устройстве до регулировки громкости'
+  displayStats(p)
   if(own)return
   $('rating').textContent=q?.problem||['Ждём данные','Плохая связь','Нестабильно','Хорошая связь','Отличная связь'][q?.level||0]
   $('rating').dataset.level=q?.level||0
@@ -147,23 +149,23 @@ function metric(row,previous,report,on,outbound){
   return {on,rate,loss,jitter:outbound?report?.jitter:row.jitter,report:!!report,stalled:silent>=4,
     sample:{id:row.id,timestamp:row.timestamp,[bytes]:row[bytes],packetsLost:row.packetsLost,packetsReceived:row.packetsReceived,silent}}
 }
-async function inspect(pc,p,me){
+async function inspect(pc,p,me,video){
   if(p.checking)return
   p.checking=true
   try{
     const stats=await pc.getStats()
     const rows=[...stats.values()]
     const pair=stats.get(rows.find(s=>s.type==='transport'&&s.selectedCandidatePairId)?.selectedCandidatePairId)
-    const micId=x=>x.media.get('mic')?.getAudioTracks()[0]?.id
     const trans=pc.getTransceivers()
     // Screen audio must not affect voice metrics. Use MID if track identifiers aren't exposed.
-    const find=(out,x)=>{
-      const id=micId(x)
+    const find=(out,x,kind='audio')=>{
+      const id=kind==='audio'?x.media.get('mic')?.getAudioTracks()[0]?.id:x.media.get('screen')?.getVideoTracks()[0]?.id
       if(!id)return
       const mid=trans.find(t=>t[out?'sender':'receiver'].track?.id===id)?.mid
-      return rows.find(s=>s.type===(out?'outbound-rtp':'inbound-rtp')&&s.kind==='audio'&&
+      return rows.find(s=>s.type===(out?'outbound-rtp':'inbound-rtp')&&s.kind===kind&&
         ((out?stats.get(s.mediaSourceId)?.trackIdentifier:s.trackIdentifier)===id||(mid!=null&&s.mid===mid)))
     }
+    video(pc,p,me,stats,find)
     const incoming=find(false,p),outgoing=find(true,me)
     let report=outgoing&&(stats.get(outgoing.remoteId)||rows.find(s=>s.type==='remote-inbound-rtp'&&s.localId===outgoing.id))
     if(report&&outgoing.timestamp-report.timestamp>10000)report=null
@@ -191,10 +193,11 @@ async function inspect(pc,p,me){
   finally{p.checking=false;updateBadge(p)}
 }
 export function watchQuality(room,people,me){
+  const video=monitor(room,people)
   const poll=()=>{
     for(const [id,peer] of Object.entries(room.getPeers())){
       const p=people.get(id)
-      if(p&&peer.connection)inspect(peer.connection,p,me)
+      if(p&&peer.connection)inspect(peer.connection,p,me,video)
     }
   }
   const task=setInterval(poll,1500)

@@ -1,0 +1,362 @@
+import {joinRoom,getRelaySockets} from 'trystero'
+const $ = id=>document.getElementById(id)
+const show = (el,visible)=>el.hidden=!visible
+const make = (tag,cls,text)=>{
+  const el=document.createElement(tag)
+  el.className=cls
+  if(text)el.textContent=text
+  return el
+}
+let timer
+function notice(text){
+  $('notice').textContent=text
+  show($('notice'),true)
+  clearTimeout(timer)
+  timer=setTimeout(()=>show($('notice'),false),6500)
+}
+const random=()=>Array.from(crypto.getRandomValues(new Uint8Array(24)),b=>b.toString(16).padStart(2,'0')).join('')
+const valid=k=>/^[a-f0-9]{48}$/.test(k||'')
+const root=location.origin+location.pathname
+const token=location.hash.slice(1)
+history.replaceState(null,'',root)
+window.onhashchange=()=>location.reload()
+const store='lobbychime:'
+const decode=raw=>{
+  if(valid(raw))return {key:raw,label:'Прежняя комната',size:3,legacy:true}
+  const match=/^v2\.([2-6])\.([a-f0-9]{48})\.(.{1,600})$/.exec(raw)
+  if(!match)return null
+  try{
+    const label=decodeURIComponent(match[3]).trim()
+    if(!label||label.length>36||/[\u0000-\u001f\u202a-\u202e\u2066-\u2069]/.test(label))return null
+    return {key:match[2],size:Number(match[1]),label}
+  }catch{return null}
+}
+function encode(r){
+  return r.legacy?r.key:'v2.'+r.size+'.'+r.key+'.'+encodeURIComponent(r.label)
+}
+let selected,active,scope
+function choose(mode,r){
+  selected=r
+  const creating=mode==='create',pasting=mode==='paste'
+  $('new').setAttribute('aria-pressed',String(creating))
+  $('byLink').setAttribute('aria-pressed',String(!creating))
+  show($('createFields'),creating)
+  show($('linkFields'),pasting)
+  $('label').required=creating
+  $('link').required=pasting
+  $('link').value=''
+  $('title').textContent=r?r.label:creating?'Новая комната':'Вход по ссылке'
+  $('intro').textContent=r?'Мест в комнате · '+r.size+'   /   Обладатели ссылки видят историю чата.':
+    creating?'Доступ по приглашению. История чата хранится в браузере.':'Вставьте полную ссылку от участника комнаты.'
+  $('join').textContent=creating?'Создать и войти':'Войти в комнату'
+}
+function list(){
+  $('recent').replaceChildren()
+  for(const id of Object.keys(localStorage).filter(k=>k.startsWith(store+'room:')).reverse()){
+    const r=decode(localStorage.getItem(id))
+    if(!r)continue
+    const row=make('div','savedRow')
+    const open=make('button','',r.label)
+    open.append(make('small','','Мест · '+r.size))
+    open.onclick=()=>{choose('saved',r);$('nick').focus()}
+    const forget=make('button','','×')
+    forget.title='Убрать из списка на этом устройстве'
+    forget.setAttribute('aria-label',forget.title)
+    forget.onclick=()=>{
+      if(!confirm('Убрать комнату из списка? Для повторного входа понадобится ссылка. История останется в браузере.'))return
+      localStorage.removeItem(id)
+      if(selected?.key===r.key)choose('create')
+      list()
+    }
+    row.append(open,forget)
+    $('recent').append(row)
+  }
+}
+$('new').onclick=()=>choose('create')
+$('byLink').onclick=()=>choose('paste')
+$('nick').value=localStorage.getItem(store+'nick')||localStorage.metrTalkNick||''
+if(valid(localStorage.metrTalkLastRoom)){
+  const old=localStorage.metrTalkLastRoom
+  localStorage.setItem(store+'room:'+old,old)
+  localStorage.removeItem('metrTalkLastRoom')
+}
+list()
+if(token){
+  const r=decode(token)
+  if(r)choose('invite',r)
+  else{choose('paste');notice('Ссылка повреждена. Попросите новое приглашение.')}
+}else choose('create')
+function selection(){
+  if(selected)return selected
+  if($('label').required){
+    const label=$('label').value.trim()
+    if(!label)return null
+    return decode(encode({label,size:Number(new FormData($('enter')).get('size')),key:random()}))
+  }
+  try{
+    const url=new URL($('link').value.trim())
+    if(url.origin+url.pathname!==root)return null
+    return decode(url.hash.slice(1))
+  }catch{return null}
+}
+const people=new Map(), streams=new Map(), records=new Map()
+let room,profile,chat,inventory,db,me
+async function digest(input){
+  return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(input))),b=>b.toString(16).padStart(2,'0')).join('')
+}
+const request=req=>new Promise((resolve,reject)=>{
+  req.onsuccess=()=>resolve(req.result)
+  req.onerror=()=>reject(req.error)
+})
+async function loadHistory(){
+  const req=indexedDB.open('metr-'+scope,1)
+  req.onupgradeneeded=()=>req.result.createObjectStore('messages',{keyPath:'id'})
+  db=await request(req)
+  const saved=await request(db.transaction('messages').objectStore('messages').getAll())
+  for(const item of saved)records.set(item.id,item)
+  renderChat()
+}
+function renderChat(){
+  const log=$('messages')
+  log.replaceChildren()
+  if(!records.size)log.append(make('p','','Сообщения сохраняются в этом браузере и синхронизируются при встрече. Участники со ссылкой увидят историю.'))
+  for(const m of [...records.values()].sort((a,b)=>a.at-b.at||a.id.localeCompare(b.id))){
+    const line=make('div','')
+    line.append(make('b','',m.name+' · '+new Date(m.at).toLocaleString('ru',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})),document.createTextNode(m.text))
+    log.append(line)
+  }
+  log.scrollTop=log.scrollHeight
+}
+function receive(batch){
+  if(!Array.isArray(batch)||batch.length>32)return
+  let changed=false
+  for(const m of batch){
+    if(!m||typeof m.id!=='string'||!valid(m.id)||records.has(m.id)||typeof m.text!=='string'||m.text.length>1500||
+       typeof m.name!=='string'||m.name.length>28||!Number.isSafeInteger(m.at)||Math.abs(m.at)>8e15)continue
+    const item={id:m.id,name:m.name,text:m.text,at:m.at}
+    records.set(item.id,item)
+    changed=true
+    request(db.transaction('messages','readwrite').objectStore('messages').put(item)).catch(()=>notice('История не сохранена. Проверьте место в браузере.'))
+  }
+  if(changed){
+    renderChat()
+    if($('messages').closest('aside').hidden)$('chatBtn').textContent='Чат •'
+  }
+}
+function send(action,data,target){
+  return action.send(data,{target}).catch(()=>notice('Связь прервалась. История обновится при следующем подключении.'))
+}
+function tile(id,name){
+  const box=make('article',''),avatar=make('div','avatar'),caption=make('span','caption')
+  const video=make('video','')
+  video.autoplay=true;video.playsInline=true;video.muted=true;video.hidden=true
+  video.ondblclick=()=>video.requestFullscreen?.()
+  box.append(avatar,video,caption)
+  $('tiles').append(box)
+  const peer={id,box,avatar,caption,video,name,media:new Map()}
+  people.set(id,peer)
+  paint(peer)
+  return peer
+}
+function paint(p){
+  p.avatar.classList.toggle('speaking',!!p.mic)
+  p.caption.textContent=p.name+(p.id==='me'?' · вы':'')+(p.mic?'':' · без микр.')+(p.screen?' · экран':'')
+  const stream=p.media.get(p.screen?'screen':'cam')
+  if(p.video.srcObject!==stream)p.video.srcObject=stream||null
+  p.video.hidden=!(stream&&(p.cam||p.screen))
+}
+function summary(){
+  const online=Object.values(getRelaySockets()).some(s=>s.readyState===1)
+  $('status').textContent=active.label+' · '+people.size+'/'+active.size+(people.size===1&&!online?' · поиск…':'')
+}
+function info(){
+  return {name:me.name,mic:streams.has('mic'),cam:streams.has('cam'),screen:streams.has('screen')}
+}
+function refresh(){
+  Object.assign(me,info())
+  paint(me)
+  for(const k of ['mic','cam','screen'])$(k).setAttribute('aria-pressed',String(me[k]))
+  if(people.size>1)send(profile,info())
+}
+function attach(p,kind,stream){
+  const old=p.media.get(kind)
+  if(old?.audioEl)old.audioEl.remove()
+  p.media.set(kind,stream)
+  if(p!==me&&stream.getAudioTracks().length){
+    const audio=make('audio','')
+    stream.audioEl=audio
+    audio.srcObject=stream
+    p.box.append(audio)
+    audio.play().catch(()=>{notice('Нажмите на окно звонка, чтобы включить звук.')})
+  }
+  paint(p)
+}
+document.addEventListener('click',()=>document.querySelectorAll('audio').forEach(a=>{if(a.paused)a.play().catch(()=>{})}))
+function stop(kind){
+  const stream=streams.get(kind)
+  if(!stream)return
+  streams.delete(kind);me.media.delete(kind)
+  stream.getTracks().forEach(t=>t.stop())
+  room.removeStream(stream)
+  refresh()
+}
+let noise=localStorage.getItem(store+'noise')!=='off'
+const supported=!!navigator.mediaDevices?.getSupportedConstraints().noiseSuppression
+function showNoise(){
+  $('noise').disabled=!supported
+  $('noise').setAttribute('aria-pressed',String(noise&&supported))
+  $('noise').textContent=supported?'Шумодав '+(noise?'вкл':'выкл'):'Шумодав недоступен'
+}
+showNoise()
+const voice=()=>({noiseSuppression:noise,echoCancellation:true,autoGainControl:true})
+$('noise').onclick=async()=>{
+  noise=!noise
+  const track=streams.get('mic')?.getAudioTracks()[0]
+  try{
+    if(track){
+      await track.applyConstraints(voice()).catch(()=>{})
+      if(track.getSettings().noiseSuppression!==noise){
+        // Some Chromium devices latch DSP settings when capture starts.
+        $('noise').disabled=true
+        stop('mic')
+        await toggle('mic')
+        showNoise()
+      }
+    }
+    localStorage.setItem(store+'noise',noise?'on':'off')
+  }catch{
+    noise=track?.getSettings().noiseSuppression??!noise
+    notice('Браузер не смог переключить шумоподавление.')
+  }
+  showNoise()
+}
+async function toggle(kind){
+  if(streams.has(kind))return stop(kind)
+  $(kind).disabled=true
+  try{
+    const stream=kind==='screen'?await navigator.mediaDevices.getDisplayMedia({video:true,audio:true}):
+      await navigator.mediaDevices.getUserMedia({video:kind==='cam',audio:kind==='mic'?voice():false})
+    if(kind==='mic'&&supported){
+      const applied=stream.getAudioTracks()[0].getSettings().noiseSuppression
+      if(applied!==noise){
+        noise=applied===true
+        showNoise()
+        notice('Браузер изменил настройку шумоподавления.')
+      }
+    }
+    streams.set(kind,stream);
+    (kind==='screen'?stream.getVideoTracks()[0]:stream.getTracks()[0]).onended=()=>{if(streams.get(kind)===stream)stop(kind)}
+    attach(me,kind,stream)
+    refresh()
+    if(people.size>1)await room.addStream(stream,{metadata:{kind}})
+  }catch(e){
+    if(streams.has(kind))stop(kind)
+    notice(e.name==='NotAllowedError'?'Доступ не предоставлен. Проверьте разрешения сайта.':'Не удалось включить устройство. '+e.name)
+  }finally{$(kind).disabled=false}
+}
+for(const k of ['mic','cam','screen'])$(k).onclick=()=>toggle(k)
+
+function bind(){
+  profile=room.makeAction('profile')
+  chat=room.makeAction('history')
+  inventory=room.makeAction('known')
+  profile.onMessage((data,{peerId})=>{
+    const p=people.get(peerId)
+    if(!p||typeof data?.name!=='string')return
+    p.name=data.name.slice(0,28)
+    for(const k of ['mic','cam','screen']){
+      p[k]=data[k]===true
+      if(!p[k]){
+        p.media.get(k)?.audioEl?.remove()
+        p.media.delete(k)
+      }
+    }
+    paint(p)
+  })
+  inventory.onMessage(async(ids,{peerId})=>{
+    if(!people.has(peerId)||!Array.isArray(ids))return
+    const known=new Set(ids)
+    const missing=[...records.values()].filter(m=>!known.has(m.id))
+    for(let i=0;i<missing.length;i+=24)await send(chat,missing.slice(i,i+24),peerId)
+  })
+  chat.onMessage((data,{peerId})=>{if(people.has(peerId))receive(data)})
+  room.onPeerJoin(async({peerId})=>{
+    if(people.has(peerId)||people.size>=active.size)return
+    tile(peerId,'Участник')
+    summary()
+    send(profile,info(),peerId)
+    send(inventory,[...records.keys()],peerId)
+    for(const [kind,stream] of streams){
+      try{await room.addStream(stream,{target:peerId,metadata:{kind}})}
+      catch{notice('Не удалось передать поток. Выключите и включите его снова.')}
+    }
+  })
+  room.onPeerStream((stream,{peerId,metadata})=>{
+    const p=people.get(peerId)
+    if(p&&['mic','cam','screen'].includes(metadata?.kind))attach(p,metadata.kind,stream)
+  })
+  room.onPeerLeave(({peerId})=>{
+    people.get(peerId)?.box.remove()
+    people.delete(peerId)
+    summary()
+  })
+  room.onError(e=>{console.warn('Room',e.code);if(e.code?.includes('full'))notice('Все места в комнате заняты.')})
+}
+$('enter').onsubmit=async e=>{
+  e.preventDefault()
+  const name=$('nick').value.trim()
+  active=selection()
+  if(!name||!active)return notice('Проверьте имя и приглашение.')
+  $('join').disabled=true
+  try{
+    const key=active.key
+    scope=await digest(encode(active))
+    await loadHistory()
+    room=joinRoom({appId:active.legacy?'metrdev-metrtalk-v1':'lobbychime-v2',password:key,maxUsers:active.size,
+      relayConfig:{urls:['wss://relay.ditto.pub','wss://relay.nostrhub.fr','wss://relay.primal.net','wss://relay.snort.social'],redundancy:4}},scope)
+    localStorage.setItem(store+'nick',name)
+    localStorage.setItem(store+'room:'+key,encode(active))
+    $('link').value=''
+    me=tile('me',name)
+    bind()
+    show($('lobby'),false);show($('room'),true)
+    summary()
+    setInterval(summary,2000)
+    setTimeout(()=>{if(people.size===1)notice('Пока вы одни. Если друг уже здесь, сверьте ссылку и проверьте доступность WebRTC.')},25000)
+  }catch(err){
+    console.error(err.name)
+    $('join').disabled=false
+    notice('Не удалось открыть комнату. Проверьте доступ браузера к хранилищу.')
+  }
+}
+$('invite').onclick=async()=>{
+  const invite=root+'#'+encode(active)
+  try{await navigator.clipboard.writeText(invite);notice('Ссылка скопирована. Она открывает доступ и к истории чата.')}
+  catch{prompt('Скопируйте приватную ссылку комнаты и чата',invite)}
+}
+$('send').onsubmit=e=>{
+  e.preventDefault()
+  const text=$('msg').value.trim()
+  if(!text)return
+  const batch=[{name:me.name,text,at:Date.now(),id:random()}]
+  receive(batch)
+  if(people.size>1)send(chat,batch)
+  $('msg').value=''
+}
+const side=document.querySelector('aside')
+$('chatBtn').onclick=()=>{
+  side.hidden=!side.hidden
+  $('chatBtn').textContent='Чат'
+  if(!side.hidden){$('msg').focus();$('messages').scrollTop=$('messages').scrollHeight}
+  else $('chatBtn').focus()
+}
+$('close').onclick=()=>$('chatBtn').click()
+document.onkeydown=e=>{if(e.key==='Escape'&&!side.hidden)$('close').click()}
+function leave(){
+  streams.forEach(s=>s.getTracks().forEach(t=>t.stop()))
+  return room?.leave()
+}
+$('leave').onclick=async()=>{
+  try{await Promise.race([leave(),new Promise(r=>setTimeout(r,500))])}finally{location.reload()}
+}
+window.onpagehide=leave

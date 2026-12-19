@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' wss://relay.ditto.pub wss://relay.nostrhub.fr wss://relay.primal.net wss://relay.snort.social; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>LobbyChime</title><link rel="icon" href="icon.svg"><link rel="manifest" href="app.webmanifest">
+<link rel="stylesheet" href="ui.css"><script type="module" src="app.js"></script></head>
+<body><header><img src="icon.svg" width="32" height="32" alt="">LobbyChime<span id="status" role="status">Комнаты</span></header>
+<main id="lobby"><div class="workspace">
+<section class="panel">
+<div class="tabs"><button id="new" type="button" aria-pressed="true">Создать</button><button id="byLink" type="button" aria-pressed="false">По приглашению</button></div>
+<form id="enter">
+<h1 id="title">Новая комната</h1>
+<p id="intro">Вход по личной ссылке. Чат сохраняется в браузере.</p>
+<div id="createFields"><label for="label">Название комнаты</label><input id="label" maxlength="36" placeholder="Например, Лобби" autocomplete="off" required>
+<fieldset><legend>Мест в комнате</legend><div class="slots"><label><input type="radio" name="size" value="2" ><span>2</span></label><label><input type="radio" name="size" value="3" ><span>3</span></label><label><input type="radio" name="size" value="4" checked><span>4</span></label><label><input type="radio" name="size" value="5" ><span>5</span></label><label><input type="radio" name="size" value="6" ><span>6</span></label></div></fieldset></div>
+<div id="linkFields" hidden><label for="link">Ссылка на комнату</label><input id="link" autocomplete="off" type="password" maxlength="900" placeholder="Вставьте приглашение"></div>
+<label for="nick">Псевдоним</label><input id="nick" required maxlength="28" autocomplete="off" placeholder="Как вас показывать">
+<button class="primary" id="join">Создать и войти</button>
+<small>Микрофон и камера при входе выключены</small></form></section>
+<section class="saved"><h2>Мои комнаты</h2><p>Только в этом браузере</p><div id="recent"></div></section>
+</div></main>
+<main id="room" hidden>
+<section id="stage"><div id="tiles"></div><div id="tools">
+<button id="mic" aria-pressed="false">Микрофон</button><button id="noise" aria-pressed="true" title="Шумоподавление микрофона">Шумодав</button><button id="cam" aria-pressed="false">Камера</button>
+<button id="screen" aria-pressed="false">Экран</button><button id="chatBtn">Чат</button>
+<button id="invite" class="primary">Пригласить</button><button id="leave">Выйти</button></div></section>
+<aside hidden><div class="row"><b>Чат комнаты</b><button id="close" aria-label="Закрыть чат">×</button></div>
+<div id="messages" role="log"></div><form id="send"><input id="msg" aria-label="Сообщение" maxlength="1500" placeholder="Сообщение" required><button class="primary" aria-label="Отправить">↑</button></form></aside></main>
+<div id="notice" role="alert" hidden></div></body></html>

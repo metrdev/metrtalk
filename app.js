@@ -1,3 +1,5 @@
+import {addBadge,initMeters,syncMeter,removeMeter,watchQuality} from './quality.js'
+let stopQuality
 import {joinRoom,getRelaySockets} from 'trystero'
 const $ = id=>document.getElementById(id)
 const show = (el,visible)=>el.hidden=!visible
@@ -158,12 +160,13 @@ function tile(id,name){
   box.append(avatar,video,caption)
   $('tiles').append(box)
   const peer={id,box,avatar,caption,video,name,media:new Map()}
+  addBadge(peer)
   people.set(id,peer)
   paint(peer)
   return peer
 }
 function paint(p){
-  p.avatar.classList.toggle('speaking',!!p.mic)
+  syncMeter(p)
   p.caption.textContent=p.name+(p.id==='me'?' · вы':'')+(p.mic?'':' · без микр.')+(p.screen?' · экран':'')
   const stream=p.media.get(p.screen?'screen':'cam')
   if(p.video.srcObject!==stream)p.video.srcObject=stream||null
@@ -304,6 +307,7 @@ function bind(){
     if(p&&['mic','cam','screen'].includes(metadata?.kind))attach(p,metadata.kind,stream)
   })
   room.onPeerLeave(({peerId})=>{
+    removeMeter(people.get(peerId))
     people.get(peerId)?.box.remove()
     people.delete(peerId)
     summary()
@@ -319,6 +323,7 @@ $('enter').onsubmit=async e=>{
   try{
     const key=active.key
     scope=await digest(encode(active))
+    initMeters()
     await loadHistory()
     room=joinRoom({appId:active.legacy?'metrdev-metrtalk-v1':'lobbychime-v2',password:key,
       relayConfig:{urls:['wss://relay.ditto.pub','wss://relay.nostrhub.fr','wss://relay.primal.net','wss://relay.snort.social'],redundancy:4}},scope)
@@ -328,6 +333,7 @@ $('enter').onsubmit=async e=>{
     me=tile('me',name)
     refresh()
     bind()
+    stopQuality=watchQuality(room,people,me)
     show($('lobby'),false);show($('room'),true)
     summary()
     setInterval(summary,2000)
@@ -363,8 +369,9 @@ $('chatBtn').onclick=()=>{
   else $('chatBtn').focus()
 }
 $('close').onclick=()=>$('chatBtn').click()
-document.onkeydown=e=>{if(e.key==='Escape'&&!side.hidden)$('close').click()}
+document.onkeydown=e=>{if(e.key==='Escape'&&!$('quality').open&&!side.hidden)$('close').click()}
 function leave(){
+  stopQuality?.()
   streams.forEach(s=>s.getTracks().forEach(t=>t.stop()))
   return room?.leave()
 }

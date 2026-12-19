@@ -46,4 +46,22 @@
 </div></section>
 <aside id="chatPanel" hidden><div class="row"><b>Чат комнаты</b><button id="close" aria-label="Закрыть чат">×</button></div>
 <div id="messages" role="log"></div><form id="send"><input id="msg" aria-label="Сообщение" maxlength="1500" placeholder="Сообщение" required><button class="primary" aria-label="Отправить">↑</button></form></aside></main>
+<dialog id="quality" aria-labelledby="qualityName">
+<div class="sheet">
+<div class="row"><h2 id="qualityName"></h2><button id="qualityClose" aria-label="Закрыть статистику" autofocus>×</button></div>
+<div class="row"><span id="levelTitle"></span><b id="volume"></b></div>
+<meter id="voiceLevel" aria-labelledby="levelTitle" min="0" max="60" value="0"></meter>
+<p id="playState"></p>
+<section id="network">
+<div class="row summary"><b id="rating"></b><span>Пинг <b id="latency"></b></span></div>
+<table><thead><tr><th>Голос</th><th>К вам ↓</th><th>От вас ↑</th></tr></thead><tbody>
+<tr><th>Передача</th><td id="inState"></td><td id="outState"></td></tr>
+<tr><th>Скорость</th><td id="inRate"></td><td id="outRate"></td></tr>
+<tr><th>Потери</th><td id="inLoss"></td><td id="outLoss"></td></tr>
+<tr><th>Джиттер</th><td id="inJitter"></td><td id="outJitter"></td></tr>
+</tbody></table>
+<p>Джиттер показывает, насколько неравномерно приходят пакеты. Потери и джиттер на отправке берутся из отчёта собеседника.</p>
+<small>Оценка по доступным данным · «—» нет измерения</small>
+</section>
+</div></dialog>
 <div id="notice" role="alert" hidden></div></body></html>

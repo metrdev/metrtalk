@@ -22,17 +22,18 @@ history.replaceState(null,'',root)
 window.onhashchange=()=>location.reload()
 const store='lobbychime:'
 const decode=raw=>{
-  if(valid(raw))return {key:raw,label:'Прежняя комната',size:3,legacy:true}
-  const match=/^v2\.([2-6])\.([a-f0-9]{48})\.(.{1,600})$/.exec(raw)
+  if(valid(raw))return {key:raw,label:'Прежняя комната',legacy:true}
+  // Keep the entire v2 prefix for the existing room and IndexedDB identifiers.
+  const match=/^(v3|v2\.[2-6])\.([a-f0-9]{48})\.(.{1,600})$/.exec(raw)
   if(!match)return null
   try{
     const label=decodeURIComponent(match[3]).trim()
     if(!label||label.length>36||/[\u0000-\u001f\u202a-\u202e\u2066-\u2069]/.test(label))return null
-    return {key:match[2],size:Number(match[1]),label}
+    return {key:match[2],prefix:match[1],label}
   }catch{return null}
 }
 function encode(r){
-  return r.legacy?r.key:'v2.'+r.size+'.'+r.key+'.'+encodeURIComponent(r.label)
+  return r.legacy?r.key:(r.prefix||'v3')+'.'+r.key+'.'+encodeURIComponent(r.label)
 }
 let selected,active,scope
 function choose(mode,r){
@@ -46,7 +47,7 @@ function choose(mode,r){
   $('link').required=pasting
   $('link').value=''
   $('title').textContent=r?r.label:creating?'Новая комната':'Вход по ссылке'
-  $('intro').textContent=r?'Мест в комнате · '+r.size+'   /   Обладатели ссылки видят историю чата.':
+  $('intro').textContent=r?'Обладатели ссылки видят историю чата.':
     creating?'Доступ по приглашению. История чата хранится в браузере.':'Вставьте полную ссылку от участника комнаты.'
   $('join').textContent=creating?'Создать и войти':'Войти в комнату'
 }
@@ -57,7 +58,6 @@ function list(){
     if(!r)continue
     const row=make('div','savedRow')
     const open=make('button','',r.label)
-    open.append(make('small','','Мест · '+r.size))
     open.onclick=()=>{choose('saved',r);$('nick').focus()}
     const forget=make('button','','×')
     forget.title='Убрать из списка на этом устройстве'
@@ -91,7 +91,7 @@ function selection(){
   if($('label').required){
     const label=$('label').value.trim()
     if(!label)return null
-    return decode(encode({label,size:Number(new FormData($('enter')).get('size')),key:random()}))
+    return decode(encode({label,key:random()}))
   }
   try{
     const url=new URL($('link').value.trim())
@@ -167,7 +167,7 @@ function paint(p){
 }
 function summary(){
   const online=Object.values(getRelaySockets()).some(s=>s.readyState===1)
-  $('status').textContent=active.label+' · '+people.size+'/'+active.size+(people.size===1&&!online?' · поиск…':'')
+  $('status').textContent=active.label+' · В сети: '+people.size+(people.size===1&&!online?' · поиск…':'')
 }
 function info(){
   return {name:me.name,mic:streams.has('mic'),cam:streams.has('cam'),screen:streams.has('screen')}
@@ -281,8 +281,9 @@ function bind(){
   })
   chat.onMessage((data,{peerId})=>{if(people.has(peerId))receive(data)})
   room.onPeerJoin(async({peerId})=>{
-    if(people.has(peerId)||people.size>=active.size)return
+    if(people.has(peerId))return
     tile(peerId,'Участник')
+    if(people.size===7)notice('В большом звонке видео может замедлять связь. При необходимости выключите камеры.')
     summary()
     send(profile,info(),peerId)
     send(inventory,[...records.keys()],peerId)
@@ -300,7 +301,7 @@ function bind(){
     people.delete(peerId)
     summary()
   })
-  room.onError(e=>{console.warn('Room',e.code);if(e.code?.includes('full'))notice('Все места в комнате заняты.')})
+  room.onError(e=>{console.warn('Room',e.code);if(e.code?.includes('full'))notice('Участник использует прежнюю версию. Попросите его обновить страницу.')})
 }
 $('enter').onsubmit=async e=>{
   e.preventDefault()
@@ -312,7 +313,7 @@ $('enter').onsubmit=async e=>{
     const key=active.key
     scope=await digest(encode(active))
     await loadHistory()
-    room=joinRoom({appId:active.legacy?'metrdev-metrtalk-v1':'lobbychime-v2',password:key,maxUsers:active.size,
+    room=joinRoom({appId:active.legacy?'metrdev-metrtalk-v1':'lobbychime-v2',password:key,
       relayConfig:{urls:['wss://relay.ditto.pub','wss://relay.nostrhub.fr','wss://relay.primal.net','wss://relay.snort.social'],redundancy:4}},scope)
     localStorage.setItem(store+'nick',name)
     localStorage.setItem(store+'room:'+key,encode(active))

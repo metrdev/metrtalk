@@ -1,3 +1,4 @@
+import {randomBytes} from 'node:crypto'
 import assert from 'node:assert/strict'
 import {createRequire} from 'node:module'
 import {mkdir} from 'node:fs/promises'
@@ -6,6 +7,8 @@ const {chromium}=createRequire(import.meta.url)(process.env.PW_PATH||'playwright
 await mkdir('test-results',{recursive:true})
 const browser=await chromium.launch({args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--no-proxy-server','--autoplay-policy=no-user-gesture-required']})
 let url=process.env.TEST_SITE||'http://127.0.0.1:4198/'
+const legacy=process.env.TEST_LEGACY==='1'
+if(legacy)url+='#v2.4.'+randomBytes(24).toString('hex')+'.Legacy'
 const pause=ms=>new Promise(r=>setTimeout(r,ms))
 const snap=(p,file)=>p.screenshot({path:'test-results/'+file+'.png'})
 const pages=[]
@@ -24,7 +27,7 @@ async function join(i){
     }
   })
   await p.goto(url)
-  if(!i)await p.fill('#label','Лобби')
+  if(!i&&!legacy)await p.fill('#label','Лобби')
   await p.fill('#nick','Гость '+(i+1))
   if(!i)await snap(p,'entry')
   else await p.waitForFunction(()=>location.hash==='')
@@ -34,7 +37,7 @@ async function join(i){
     await p.context().grantPermissions(['clipboard-write','clipboard-read'])
     await p.click('#invite')
     url=await p.evaluate(()=>navigator.clipboard.readText())
-    assert.ok(url.includes('#v2.4.'))
+    assert.ok(url.includes(legacy?'#v2.4.':'#v3.'))
   }
   return p
 }
@@ -96,16 +99,18 @@ try{
  await Promise.all(pages.map(p=>p.waitForSelector('article:nth-child(4)')))
  await snap(d,'four')
  console.log('four OK')
- const overflow=await join(4)
- await pause(4500)
- assert.equal(await overflow.locator('article').count(),1)
- assert.equal(await overflow.locator('#messages div').count(),0)
- await overflow.close()
- console.log('limit OK')
+ const fifth=await join(4)
+ await Promise.all(pages.map(p=>p.waitForSelector('article:nth-child(5)')))
+ await message(fifth,'Проверка связи')
+ await a.getByText('Проверка связи').waitFor()
+ await fifth.getByText('До встречи').waitFor()
+ await snap(fifth,'five')
+ await fifth.close()
+ console.log('fifth participant and history OK',legacy?'v2':'v3')
  await d.click('#leave')
  await d.waitForSelector('.savedRow')
  await d.fill('#label','Лобби')
- await d.check('input[value="4"]')
+ assert.equal(await d.locator('input[name="size"]').count(),0)
  await d.click('#join')
  await d.waitForSelector('article')
  await d.click('#chatBtn')

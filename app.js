@@ -456,7 +456,7 @@ window.addEventListener('offline',()=>{
 window.addEventListener('online',()=>{if(me&&!left){summary();retry(1200)}})
 function bind(){
   const session=room
-  gameCoach.bind?.(room,people)
+  gameCoach.bind?.(room,people,active.label)
   disconnectFiles=setupFiles(room,people,notice,unread)
   profile=room.makeAction('profile')
   chat=room.makeAction('history')

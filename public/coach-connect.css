@@ -1,0 +1,8 @@
+body{max-width:520px;margin:auto}
+header{padding-inline:clamp(14px,4vw,24px)}
+h2{font-size:21px;margin:0}
+#choices{display:grid;gap:8px;margin:18px 0}
+#choices button{text-align:left;overflow-wrap:anywhere;display:flex;flex-direction:column;gap:4px;padding:12px 16px}
+#choices span{color:var(--muted);font-size:13px;font-weight:400}
+#choices button:disabled{cursor:default}
+#cancel{font-size:14px;padding:9px 16px}

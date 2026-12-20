@@ -73,8 +73,8 @@ article.talking::after{box-shadow:inset 0 0 0 3px #5cf08b,inset 0 0 22px #54eb81
 [data-level="4"],[data-level="3"]{color:#86efac}[data-level="2"]{color:#ffc669}[data-level="1"]{color:#ff858d}
 .signal[data-level="0"] i,.signal[data-level="1"] i:nth-child(n+2),.signal[data-level="2"] i:nth-child(n+3),.signal[data-level="3"] i:nth-child(4){background:#5e636a}
 #tiles article:first-child .signal{color:#86efac}
-#choice,#botDialog,#offer,#devices,#mix,#quality{padding:0;width:min(460px,94vw);max-width:96vw;border:1px solid #404546;background:#1a1d21;color:#f5f6f7;border-radius:22px;box-shadow:0 12px 64px #0007;font-size:14px;font-variant-numeric:tabular-nums}
-#choice::backdrop,#botDialog::backdrop,#offer::backdrop,#devices::backdrop,#mix::backdrop,#quality::backdrop{background:#05070aaf}
+#choice,#botDialog,:is(#offer,#coachPrompt),#devices,#mix,#quality{padding:0;width:min(460px,94vw);max-width:96vw;border:1px solid #404546;background:#1a1d21;color:#f5f6f7;border-radius:22px;box-shadow:0 12px 64px #0007;font-size:14px;font-variant-numeric:tabular-nums}
+#choice::backdrop,#botDialog::backdrop,:is(#offer,#coachPrompt)::backdrop,#devices::backdrop,#mix::backdrop,#quality::backdrop{background:#05070aaf}
 .sheet{padding:clamp(14px,4vw,24px)}
 .sheet>.row:first-child{margin-bottom:20px}
 #mixName,#qualityName{min-width:0}#choiceClose,#botClose,#devicesClose,#mixClose,#qualityClose,#close{display:grid;place-items:center;flex:none;width:36px;height:36px;padding:0;border-radius:11px}
@@ -247,6 +247,8 @@ body:has(#room:not([hidden])) #status{display:block}
 }
 @media(max-width:360px){#hold{padding-inline:7px;font-size:13px}}
 .sheet{overflow-wrap:anywhere}
+#coachLink{flex:none;padding:7px 10px;font-size:14px;color:var(--accent);border-radius:11px}
+@media(max-width:600px){body:has(#coachLink:not([hidden])) header #status{display:none}}
 #composer{position:relative}
 #send #dice[aria-expanded=true]{background:#d3bbff;color:#20162d}
 #diceMenu{position:absolute;bottom:calc(100% + 9px);left:0;z-index:1;width:min(246px,100%);background:#22262a;border:1px solid var(--line);border-radius:17px;padding:5px;box-shadow:0 6px 26px #0004}
@@ -329,13 +331,13 @@ body:has(#room:not([hidden])) #status{display:block}
 #transfers div{display:flex;gap:6px;flex-wrap:wrap}
 #transfers button,#transfers a{display:block;padding:7px 12px;font-size:13px;border-radius:10px;color:inherit;text-decoration:none}
 #transfers button:first-child:not(:only-child),#transfers a{background:var(--green);color:#142116;font-weight:600}
-#offer{width:min(380px,94vw)}
-#offer button{font-size:14px;padding:10px 12px}
-#offer #filename{font-size:15px;margin-top:12px}
-#offer label{margin-top:18px}
-#offer .selectField{margin-bottom:10px}
-#offer .mixActions{gap:8px}
-#offer .primary{flex:1}
+:is(#offer,#coachPrompt){width:min(380px,94vw)}
+:is(#offer,#coachPrompt) button{font-size:14px;padding:10px 12px}
+:is(#offer,#coachPrompt) #filename{font-size:15px;margin-top:12px}
+:is(#offer,#coachPrompt) label{margin-top:18px}
+:is(#offer,#coachPrompt) .selectField{margin-bottom:10px}
+:is(#offer,#coachPrompt) .mixActions{gap:8px}
+:is(#offer,#coachPrompt) .primary{flex:1}
 
 .pin{right:56px}
 .pin[aria-pressed=true]{color:white;background:#101114e6}
@@ -446,7 +448,7 @@ article.bot .botControls button:hover{filter:brightness(1.3)}
   header,aside{background:white}
   #status,p,small,.sheet p,.sheet small,.savedRow button:last-child,#recent:empty::after{color:var(--muted)}
   #recent:empty::after{border-color:#a6bcb1}
-  input,textarea,button,#offer select,#devices select{color:var(--ink);background:white;border-color:#cdd8d2}
+  input,textarea,button,:is(#offer,#coachPrompt) select,#devices select{color:var(--ink);background:white;border-color:#cdd8d2}
   input::placeholder{color:#607269}
   .tabs{background:#e2ebe6}
   .tabs button{color:#52605b}
@@ -459,7 +461,7 @@ article.bot .botControls button:hover{filter:brightness(1.3)}
   #entryMic:checked:before,.pref input:checked:before{background:white}
   button:hover{filter:brightness(.95)}
 
-  #choice,#botDialog,#devices,#quality,#mix,#offer{background:white;color:var(--ink);border-color:#d6e1d9;box-shadow:0 12px 62px #17291a30}
+  #choice,#botDialog,#devices,#quality,#mix,:is(#offer,#coachPrompt){background:white;color:var(--ink);border-color:#d6e1d9;box-shadow:0 12px 62px #17291a30}
   #devices #deviceMessage.error,#rating[data-level="1"]{color:#a12737}
   #rating[data-level="2"]{color:#855200}
   #rating[data-level="3"],#rating[data-level="4"]{color:var(--accent)}

@@ -43,6 +43,8 @@ function notice(text){
 const random=()=>Array.from(crypto.getRandomValues(new Uint8Array(24)),b=>b.toString(16).padStart(2,'0')).join('')
 const valid=k=>/^[a-f0-9]{48}$/.test(k||'')
 const root=location.origin+location.pathname
+import {coachLink} from './coach.js'
+const gameCoach=coachLink(new URLSearchParams(location.search).get('coach')==='1',notice)
 const token=location.hash.slice(1)
 history.replaceState(null,'',root)
 window.onhashchange=()=>location.reload()
@@ -418,6 +420,7 @@ async function recover(){
     stopQuality?.(true)
     stopQuality=null
     for(const id of people.keys())if(id!=='me')drop(id)
+    gameCoach.stop?.()
     await room.leave()
     if(left)return
     room=connect()
@@ -453,6 +456,7 @@ window.addEventListener('offline',()=>{
 window.addEventListener('online',()=>{if(me&&!left){summary();retry(1200)}})
 function bind(){
   const session=room
+  gameCoach.bind?.(room,people)
   disconnectFiles=setupFiles(room,people,notice,unread)
   profile=room.makeAction('profile')
   chat=room.makeAction('history')
@@ -515,6 +519,7 @@ function bind(){
   })
   room.onPeerLeave(({peerId})=>{
     if(room!==session||!people.has(peerId))return
+    gameCoach.drop?.(peerId)
     drop(peerId)
     if(!restoring&&!left)chime('leave')
     summary()
@@ -590,6 +595,7 @@ $('chatBtn').onclick=()=>{
 $('close').onclick=()=>$('chatBtn').click()
 document.onkeydown=e=>{if(e.key==='Escape'&&!document.querySelector('dialog[open]')&&!side.hidden)$('close').click()}
 function leave(){
+  gameCoach.stop?.()
   left=true
   bots.close()
   clearInterval(monitorId)

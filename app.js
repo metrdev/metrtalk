@@ -108,7 +108,7 @@ function list(){
 }
 $('new').onclick=()=>choose('create')
 $('byLink').onclick=()=>choose('paste')
-$('nick').value=localStorage.getItem(store+'nick')||localStorage.metrTalkNick||''
+$('nick').value||=localStorage.getItem(store+'nick')||localStorage.metrTalkNick||''
 if(valid(localStorage.metrTalkLastRoom)){
   const old=localStorage.metrTalkLastRoom
   localStorage.setItem(store+'room:'+old,old)
